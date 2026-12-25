@@ -7,6 +7,10 @@
 //! buttons GNOME's `button-layout` names. X11 window managers always draw the frame.
 //!
 //! `PDFCRAFT_TITLEBAR=app` or `=system` overrides the choice.
+//!
+//! macOS keeps its standard title bar, with the tab strip below it, so the window moves, zooms on
+//! a double-click (as System Settings says) and resizes like any other. `PDFCRAFT_TITLEBAR=app`
+//! instead puts the tab strip in the title bar, beside the traffic lights.
 
 use pdfcraft_ui_egui::window_controls::Layout;
 
@@ -18,6 +22,12 @@ pub(crate) fn app_drawn() -> Option<Layout> {
         _ => compositor_leaves_frame_to_app(),
     };
     drawn.then(button_layout)
+}
+
+/// macOS: whether the tab strip takes the title bar's place, beside the traffic lights. Only when
+/// `PDFCRAFT_TITLEBAR=app` asks for it; otherwise the window keeps AppKit's title bar.
+pub(crate) fn mac_tabs_in_title_bar() -> bool {
+    cfg!(target_os = "macos") && std::env::var("PDFCRAFT_TITLEBAR").ok().as_deref().map(str::trim) == Some("app")
 }
 
 /// GNOME's button order, or minimize, maximize and close on the right when it names none.

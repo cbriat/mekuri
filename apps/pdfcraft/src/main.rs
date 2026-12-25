@@ -246,7 +246,8 @@ fn main() -> eframe::Result {
     startup.files = rejoin_split_paths(startup.files, |p| std::path::Path::new(p).is_file());
     let may_hand_off = startup.may_hand_off();
     let startup::Arguments { files, options, control_file, create_images, combine, two_paged, .. } = startup;
-    let integrated = cfg!(target_os = "macos");
+    // macOS: the tab strip sits below the system title bar unless asked into it (src/decorations.rs).
+    let integrated = decorations::mac_tabs_in_title_bar();
     // GNOME on Wayland leaves the window frame to the app (src/decorations.rs).
     let window_controls = if cfg!(any(target_os = "macos", target_os = "windows")) { None } else { decorations::app_drawn() };
     migrate_legacy_folders();
