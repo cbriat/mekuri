@@ -59,6 +59,11 @@ impl PdfCraftApp {
     /// Enter a tool from the catalogue, Home, palette or control channel. Organize is a
     /// workspace, so opening its panel also opens the page grid (without toggling it off).
     pub(crate) fn select_tool(&mut self, id: &'static str) {
+        // A DjVu document is read, not edited: only the tools that make new documents from files.
+        if !self.tool_usable(id) {
+            self.notify_tr(READING_ONLY);
+            return;
+        }
         // The tool's panel shows, not the expanded All tools view over it.
         self.all_tools_full = false;
         // Edit a PDF turns on Edit text & images at once, as the Edit tab does (`enter_mode`), so
@@ -206,5 +211,39 @@ impl PdfCraftApp {
     /// F4: closes the side panel, or reopens the one open last.
     pub(crate) fn toggle_side_panel(&mut self) {
         self.choose_right_panel(if self.right.is_some() { None } else { Some(self.last_right) });
+    }
+}
+
+/// Why a tool is off for the document in front.
+pub(crate) const READING_ONLY: &str = "DjVu documents open for reading only: the tools that change a document are off.";
+
+/// The tools that work with a DjVu document in front: those that make new documents from files.
+const READING_TOOLS: &[&str] = &["create", "combine"];
+
+impl PdfCraftApp {
+    /// Whether the document in front is a DjVu document, which is read, not edited.
+    pub fn reading_only(&self) -> bool {
+        self.active_ids().and_then(|(_, id)| self.session.get(id)).is_some_and(pdfcraft_engine::Document::is_djvu)
+    }
+
+    /// Whether the tool `id` (All tools) can be used on the document in front.
+    pub fn tool_usable(&self, id: &str) -> bool {
+        !self.reading_only() || READING_TOOLS.contains(&id)
+    }
+
+    /// With a DjVu document in front, only reading tools: a tool that changes the document is put
+    /// down, and its panel goes back to All tools (a tab changed to it with one in use).
+    pub(crate) fn keep_to_reading_tools(&mut self) {
+        if !self.reading_only() {
+            return;
+        }
+        if !matches!(self.quick_tool, QuickTool::Select | QuickTool::Hand | QuickTool::MarqueeZoom | QuickTool::Snapshot | QuickTool::ColumnSelect) {
+            self.quick_tool = QuickTool::Select;
+        }
+        if let LeftPanel::Tool(id) = self.left
+            && !self.tool_usable(id)
+        {
+            self.left = LeftPanel::AllTools;
+        }
     }
 }

@@ -225,7 +225,9 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
     for g in 0..comments::GROUPS.len() {
         let current = app.comment_prefs.group_tool[g];
         let active = matches!(app.quick_tool, QuickTool::Comment(t) if t.group() == g);
-        let resp = icons::button(ui, current.icon(), cell, active, tl!(current.label()));
+        // Off where comments can't be added (a DjVu document, or a PDF that doesn't allow them).
+        let may = command(current.command()).is_some_and(|spec| app.command_enabled(spec));
+        let resp = ui.add_enabled_ui(may, |ui| icons::button(ui, current.icon(), cell, active, tl!(current.label()))).inner;
         if comments::GROUPS[g].len() == 1 {
             if resp.clicked() {
                 app.execute(current.command());
@@ -274,7 +276,8 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
     // or the tool is in use.
     if app.mode == crate::Mode::Edit || app.quick_tool == QuickTool::EditText {
         let on = app.quick_tool == QuickTool::EditText;
-        if icons::button(ui, "text-cursor-input", cell, on, tl!("Edit text & images")).clicked() {
+        let may = app.active_ids().and_then(|(_, id)| app.session.get(id)).is_none_or(pdfcraft_engine::Document::allows_modification);
+        if ui.add_enabled_ui(may, |ui| icons::button(ui, "text-cursor-input", cell, on, tl!("Edit text & images"))).inner.clicked() {
             if on {
                 app.put_down_edit_text();
             } else {
@@ -300,7 +303,8 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
         _ => tl!(shown.label()).to_string(),
     };
     let tip = format!("{}: {tip}", tl!("Fill & Sign"));
-    let resp = icons::button(ui, shown.icon(), cell, current_fill.is_some(), &tip);
+    let may = command(shown.command()).is_some_and(|spec| app.command_enabled(spec));
+    let resp = ui.add_enabled_ui(may, |ui| icons::button(ui, shown.icon(), cell, current_fill.is_some(), &tip)).inner;
     let r = resp.rect;
     let tri = [r.right_bottom() + vec2(-4.0, -4.0), r.right_bottom() + vec2(-9.0, -4.0), r.right_bottom() + vec2(-4.0, -9.0)];
     ui.painter().add(egui::Shape::convex_polygon(tri.to_vec(), if current_fill.is_some() { t.accent } else { t.text_faint }, Stroke::NONE));

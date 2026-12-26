@@ -8,6 +8,7 @@ use djvu_rs::djvm::{merge, to_indirect};
 use djvu_rs::djvu_encode::PageEncoder;
 use djvu_rs::text::{Rect, TextLayer, TextZone, TextZoneKind};
 use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 use pdfcraft_ui_egui::{PdfCraftApp, SaveTarget};
 
 use super::support::wait_until;
@@ -167,4 +168,34 @@ fn an_indirect_djvu_reads_its_pages_from_beside_its_index_and_says_when_they_are
     assert!(h.state().views.is_empty() && notice(&h).contains("keep the DjVu files of the document together"), "{}", notice(&h));
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&alone);
+}
+
+/// With a DjVu document in front, the tools that would change it are off: the All tools entries
+/// (but those that make new documents from files), the Edit and E-Sign tabs, and the tool in hand.
+/// A PDF in front has them all again.
+#[test]
+fn the_editing_tools_are_off_for_a_djvu_document_and_back_for_a_pdf() {
+    let mut h = harness();
+    h.state_mut().open_bytes("report.pdf", None, super::support::fixtures::pdf_pages(1)).unwrap();
+    h.state_mut().open_bytes("book.djvu", None, book(1)).unwrap();
+    h.state_mut().active = Some(1);
+    h.run_steps(4);
+    let enabled = |h: &Harness<'static, PdfCraftApp>, label: &str| !h.get_by_label(label).accesskit_node().is_disabled();
+    // The mode tabs, buttons, told from the Edit menu's item.
+    let tab = |h: &Harness<'static, PdfCraftApp>, label: &str| {
+        !h.get_by(|n| n.label().as_deref() == Some(label) && n.role() == egui::accesskit::Role::Button).accesskit_node().is_disabled()
+    };
+    assert!(!enabled(&h, "Edit a PDF") && !tab(&h, "Edit") && !tab(&h, "E-Sign"));
+    assert!(enabled(&h, "Combine files"), "a tool that makes a new document from files stays");
+    h.get_by_label("Edit a PDF").click();
+    h.run_steps(2);
+    assert_ne!(h.state().left, pdfcraft_ui_egui::LeftPanel::Tool("edit"), "an entry that is off opens nothing");
+    // A tool in hand from before (or from another tab) is put down.
+    h.state_mut().quick_tool = pdfcraft_ui_egui::QuickTool::Crop;
+    h.run_steps(2);
+    assert_eq!(h.state().quick_tool, pdfcraft_ui_egui::QuickTool::Select);
+
+    h.state_mut().active = Some(0);
+    h.run_steps(3);
+    assert!(enabled(&h, "Edit a PDF") && tab(&h, "Edit") && tab(&h, "E-Sign"), "a PDF in front has them back");
 }

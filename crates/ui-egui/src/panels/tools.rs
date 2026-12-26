@@ -83,7 +83,9 @@ fn all_tools(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
         ui.add_space(2.0);
         let shown = if app.all_tools_expanded { TOOL_GROUPS.len() } else { COLLAPSED_TOOLS.min(TOOL_GROUPS.len()) };
         for g in &TOOL_GROUPS[..shown] {
-            let (resp, pin_clicked) = tool_row(ui, t, g, app.is_tool_pinned(g.id));
+            let usable = app.tool_usable(g.id);
+            let (resp, pin_clicked) = ui.add_enabled_ui(usable, |ui| tool_row(ui, t, g, app.is_tool_pinned(g.id))).inner;
+            let resp = if usable { resp } else { resp.on_disabled_hover_text(tl!(crate::app::READING_ONLY)) };
             if pin_clicked {
                 app.toggle_pin_tool(g.id);
             } else if resp.clicked() {

@@ -89,7 +89,10 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                         for (g, items) in found {
-                            if tile(ui, &t, g, &items).clicked() {
+                            let usable = app.tool_usable(g.id);
+                            let resp = ui.add_enabled_ui(usable, |ui| tile(ui, &t, g, &items)).inner;
+                            let resp = if usable { resp } else { resp.on_disabled_hover_text(tl!(crate::app::READING_ONLY)) };
+                            if resp.clicked() {
                                 chosen = Some(g.id);
                             }
                         }

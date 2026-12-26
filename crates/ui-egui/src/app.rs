@@ -19,6 +19,7 @@ mod prefs;
 mod window;
 
 pub(crate) use clipboard::{ObjectClipMark, copy_refused, print_refused};
+pub(crate) use commands::READING_ONLY;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use files::same_file;
 use frame::migrate_panel_state;
@@ -792,6 +793,8 @@ impl PdfCraftApp {
         craft_menu::bar::leave_for_shortcut(ctx);
         self.hotbar.close_hidden_picker(ctx, self.hotbar_hidden());
         self.page_keys = page_keys::PageKeys::new(self.over_pages(ctx));
+        // A DjVu document in front: no tool that would change it stays in hand.
+        self.keep_to_reading_tools();
         self.shortcuts(ctx);
         // Scrolling and group-drag previews are transient: never resume after changing tabs,
         // opening a modal/palette, or returning to a window that lost focus.

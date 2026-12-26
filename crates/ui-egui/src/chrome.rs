@@ -753,9 +753,14 @@ pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 let avail = ui.available_width();
                 let tabs_w: f32 = modes.iter().map(|(_, l)| widgets::mode_tab_width(ui, tl!(*l))).sum::<f32>() + 2.0 * (modes.len() as f32 - 1.0);
                 let inline_tabs = avail >= tabs_w + MODE_BAR_RIGHT + MODE_BAR_SEARCH_MIN;
+                // A DjVu document in front is read, not edited or signed.
+                let reading_only = app.reading_only();
+                let usable = |mode: Mode| !(reading_only && matches!(mode, Mode::Edit | Mode::Sign));
                 if inline_tabs {
                     for (mode, label) in modes {
-                        if widgets::mode_tab(ui, tl!(label), app.mode == mode).clicked() {
+                        let tab = ui.add_enabled_ui(usable(mode), |ui| widgets::mode_tab(ui, tl!(label), app.mode == mode)).inner;
+                        let tab = if usable(mode) { tab } else { tab.on_disabled_hover_text(tl!(crate::app::READING_ONLY)) };
+                        if tab.clicked() {
                             app.switch_mode(mode, true);
                         }
                     }
@@ -771,7 +776,7 @@ pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                     egui::Popup::menu(&resp).show(|ui| {
                         ui.set_min_width(160.0);
                         for (mode, label) in modes {
-                            if ui.add(egui::Button::selectable(app.mode == mode, tl!(label))).clicked() {
+                            if ui.add_enabled(usable(mode), egui::Button::selectable(app.mode == mode, tl!(label))).clicked() {
                                 app.switch_mode(mode, true);
                             }
                         }
