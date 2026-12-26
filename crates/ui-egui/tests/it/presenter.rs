@@ -160,3 +160,61 @@ fn a_page_with_notes_on_its_right_half_shows_the_audience_only_the_slide() {
     assert!(h.query_by_label("Notes on the page").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// One notch of the mouse wheel at `at`, scrolling towards the end (`down`) or back.
+fn wheel(h: &mut Harness<'static, PdfCraftApp>, at: egui::Pos2, down: bool) {
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(1);
+    let delta = egui::vec2(0.0, if down { -3.0 } else { 3.0 });
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta,
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+    });
+    h.run_steps(3);
+}
+
+#[test]
+fn the_wheel_turns_the_slides_over_the_console_and_the_slides_window_but_scrolls_the_notes() {
+    let dir = folder("wheel");
+    let mut h = harness(&dir, pdf_pages(4));
+    present(&mut h);
+    let on_current = h.get_by_label("Current slide, 1").rect().center();
+    wheel(&mut h, on_current, true);
+    assert_eq!(current(&h), 1, "down over the current slide: the next one");
+    // Notches close together turn a page each, as a wheel's clicks do; wait out the last.
+    h.run_steps(8);
+    let notes = h.get_by(|n| n.role() == Role::MultilineTextInput).rect().center();
+    wheel(&mut h, notes, true);
+    h.run_steps(8);
+    assert_eq!(current(&h), 1, "the notes keep the wheel");
+    let slides = h.get_by_label_contains("talk.pdf — Slides").rect();
+    wheel(&mut h, slides.center() + egui::vec2(0.0, 40.0), true);
+    assert_eq!(current(&h), 2, "the slides window turns them too");
+    h.run_steps(8);
+    wheel(&mut h, on_current, false);
+    assert_eq!(current(&h), 1, "up goes back");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The slides on the display the console's window was put on, and the console on the other: Swap
+/// displays changes them over.
+#[test]
+fn swap_displays_puts_the_slides_where_the_console_was_and_the_console_where_the_slides_were() {
+    let dir = folder("swap");
+    let mut h = harness(&dir, pdf_pages(2));
+    let laptop = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1512.0, 982.0));
+    let projector = egui::Rect::from_min_size(egui::pos2(1512.0, 0.0), egui::vec2(1920.0, 1080.0));
+    h.state_mut().displays = Some(Box::new(move || vec![laptop, projector]));
+    present(&mut h);
+    // The test window is at the origin, on the first display: the slides go to the other.
+    assert_eq!(h.state().presenter.as_ref().unwrap().display, Some(1));
+    h.get_by_label("Swap displays").click();
+    h.run_steps(3);
+    let p = h.state().presenter.as_ref().unwrap();
+    assert_eq!(p.display, Some(0), "the slides on the console's display");
+    assert_eq!(p.console_display, Some(1), "the console moved to the one the slides were on");
+    let _ = std::fs::remove_dir_all(&dir);
+}

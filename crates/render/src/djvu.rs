@@ -15,7 +15,7 @@ use djvu_rs::resource_limits::{ParseOptions, ResourceLimits};
 use djvu_rs::text::{TextZone, TextZoneKind};
 
 use crate::text::{PageText, TextGlyph};
-use crate::{DestView, DocInfo, OpenError, OutlineItem, PageInfo, Pixels, RenderRequest, RequestKind, Tile};
+use crate::{DestView, DocInfo, Link, LinkTarget, OpenError, OutlineItem, PageInfo, Pixels, RenderRequest, RequestKind, Tile};
 
 /// What a DjVu file may hold before it is refused: as many pages as a long book, each at most a
 /// large plate scanned at 600 dpi.
@@ -129,6 +129,40 @@ fn outline(marks: &[DjVuBookmark], ids: &[String], pages: usize, depth: usize) -
         .collect()
 }
 
+/// The links on page `index` (its map areas with an address), as the viewer follows a PDF's: each
+/// over its shape's box in PDF user space (points, y up, as DjVu's own coordinates run), going to
+/// a page of this document (`#12`, `#+1`, a page file's name) or to a web address. Lines, which
+/// have no area to click, are left out.
+fn page_links(page: &DjVuPage, index: usize, ids: &[String], pages: usize) -> Vec<Link> {
+    use djvu_rs::annotation::Shape;
+    let k = points_per_pixel(page);
+    let Ok(areas) = page.hyperlinks() else { return Vec::new() };
+    areas
+        .into_iter()
+        .enumerate()
+        .filter_map(|(n, area)| {
+            let (x0, y0, x1, y1) = match &area.shape {
+                Shape::Rect(r) | Shape::Oval(r) | Shape::Text(r) => (r.x, r.y, r.x.saturating_add(r.width), r.y.saturating_add(r.height)),
+                Shape::Poly(points) if points.len() >= 3 => {
+                    points.iter().fold((u32::MAX, u32::MAX, 0, 0), |(a, b, c, d), &(x, y)| (a.min(x), b.min(y), c.max(x), d.max(y)))
+                }
+                _ => return None,
+            };
+            if x1 <= x0 || y1 <= y0 {
+                return None;
+            }
+            let url = area.url.trim();
+            let target = if url.starts_with('#') {
+                LinkTarget::Page(page_of_url(url, ids, index).filter(|&p| p < pages)?, DestView::Top)
+            } else {
+                LinkTarget::Uri(url.to_string())
+            };
+            let rect = [x0 as f32 * k, y0 as f32 * k, x1 as f32 * k, y1 as f32 * k];
+            Some(Link { page: index, index: n, rect, quads: Vec::new(), target })
+        })
+        .collect()
+}
+
 /// What the viewer needs to know of the DjVu document `bytes`: its pages, bookmarks and title.
 pub(crate) fn inspect(bytes: &Arc<Vec<u8>>) -> Result<DocInfo, OpenError> {
     let doc = parse(bytes).map_err(|e| OpenError::Unsupported(format!("this DjVu file can't be read ({e})")))?;
@@ -138,9 +172,12 @@ pub(crate) fn inspect(bytes: &Arc<Vec<u8>>) -> Result<DocInfo, OpenError> {
     // Pages are named by their files in a bundle; those names are what links go to.
     let ids: Vec<String> = doc.component_directory().unwrap_or_default().into_iter().filter(|c| c.kind == 'P').map(|c| c.id).collect();
     let mut pages = Vec::with_capacity(doc.page_count());
+    let mut links = Vec::new();
     for i in 0..doc.page_count() {
         let page = doc.page(i).map_err(|e| OpenError::Unsupported(format!("page {} of this DjVu file can't be read ({e})", i + 1)))?;
         pages.push(page_info(page, (i + 1).to_string()));
+        // A page whose annotations can't be read keeps its pages and text; it has no links.
+        links.extend(page_links(page, i, &ids, doc.page_count()));
     }
     let meta = doc.metadata().ok().flatten();
     let mut info = DocInfo {
@@ -148,6 +185,7 @@ pub(crate) fn inspect(bytes: &Arc<Vec<u8>>) -> Result<DocInfo, OpenError> {
         file_size: bytes.len(),
         outline: outline(doc.bookmarks(), &ids, pages.len(), 0),
         pages,
+        links,
         ..DocInfo::default()
     };
     if let Some(meta) = meta {
@@ -449,6 +487,44 @@ mod tests {
         assert_eq!(text.plain_text().trim(), "Release Copy Page 2 of on-demand", "one line: a word cut in two joins, other pieces are words");
         let g = &text.glyphs;
         assert!(g.windows(2).all(|w| w[1].rect[0] >= w[0].rect[2] - 0.01), "left to right, no two characters in one place");
+    }
+
+    /// Two sample pages; the first links to the second from a box 100 pixels in and 600 up from
+    /// its bottom (24 × 144 points), to a web address, and along a line, which has no area.
+    pub(crate) fn linked_book() -> Vec<u8> {
+        use djvu_rs::annotation::{Annotation, MapArea, Rect, Shape};
+        let page = sample_page();
+        let mut doc = djvu_rs::djvu_mut::DjVuDocumentMut::from_bytes(&djvu_rs::djvm::merge(&[&page, &page]).expect("bundles")).expect("opens");
+        let area = |url: &str, shape| MapArea {
+            url: url.into(),
+            target: None,
+            description: String::new(),
+            shape,
+            border: None,
+            highlight: None,
+            extra: Vec::new(),
+        };
+        let areas = [
+            area("#2", Shape::Rect(Rect { x: 100, y: 600, width: 200, height: 100 })),
+            area("https://example.org/", Shape::Rect(Rect { x: 100, y: 100, width: 200, height: 50 })),
+            area("#2", Shape::Line(0, 0, 100, 100)),
+        ];
+        doc.page_mut(0).expect("page 1").set_annotations(&Annotation::default(), &areas);
+        doc.into_bytes()
+    }
+
+    #[test]
+    fn links_on_a_page_go_where_they_point_from_where_they_are_drawn() {
+        let info = crate::inspect(Arc::new(linked_book()), None).expect("reads");
+        let links: Vec<&Link> = info.links.iter().filter(|l| l.page == 0).collect();
+        assert_eq!(links.len(), 2, "a line has no area to click: {links:?}");
+        let inner = links.iter().find(|l| matches!(l.target, LinkTarget::Page(1, _))).expect("a link to page 2");
+        let [x0, y0, x1, y1] = inner.rect;
+        assert!((x0 - 24.0).abs() < 0.5 && (y0 - 144.0).abs() < 0.5 && (x1 - 72.0).abs() < 0.5 && (y1 - 168.0).abs() < 0.5, "{:?}", inner.rect);
+        // Near the top of the page as shown (y down) is high up in user space (y up).
+        let [ux, uy] = info.pages[0].view_to_user(40.0, 30.0);
+        assert!(inner.contains(ux, uy) && !inner.contains(ux, 192.0 - uy));
+        assert!(links.iter().any(|l| l.target == LinkTarget::Uri("https://example.org/".into())));
     }
 
     #[test]

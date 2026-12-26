@@ -106,6 +106,41 @@ fn a_djvu_book_prints_its_pages() {
     assert!(dark > 0 && light > dark, "the scan on paper: {dark} dark, {light} light");
 }
 
+/// `count` pages; on the first, a link to the last over the box 100 pixels in and 600 up from
+/// its bottom: 24 to 72 points across and 24 to 48 down from its top as shown.
+fn linked_book(count: u32) -> Vec<u8> {
+    use djvu_rs::annotation::{Annotation, MapArea, Rect, Shape};
+    let mut doc = djvu_rs::djvu_mut::DjVuDocumentMut::from_bytes(&book(count)).expect("opens");
+    let link = MapArea {
+        url: format!("#{count}"),
+        target: None,
+        description: String::new(),
+        shape: Shape::Rect(Rect { x: 100, y: 600, width: 200, height: 100 }),
+        border: None,
+        highlight: None,
+        extra: Vec::new(),
+    };
+    doc.page_mut(0).expect("page 1").set_annotations(&Annotation::default(), &[link]);
+    doc.into_bytes()
+}
+
+#[test]
+fn a_link_on_a_djvu_page_is_followed_with_a_click() {
+    let mut h = harness();
+    h.state_mut().open_bytes("linked.djvu", None, linked_book(3)).unwrap();
+    wait_until(&mut h, "the first page to be drawn", |app| app.views.first().is_some_and(|v| v.drawn_page_size(0).is_some()));
+    let page = h.state().views[0].visible_page_rects().into_iter().find(|(p, _)| *p == 0).expect("page 1 on screen").1;
+    let k = page.width() / 144.0;
+    let at = page.min + egui::vec2(40.0 * k, 36.0 * k);
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(1);
+    }
+    wait_until(&mut h, "the page the link goes to", |app| app.views[0].current == 2);
+}
+
 #[test]
 fn an_indirect_djvu_reads_its_pages_from_beside_its_index_and_says_when_they_are_missing() {
     let split = to_indirect(&book(2)).expect("splits");

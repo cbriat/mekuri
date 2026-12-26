@@ -104,6 +104,11 @@ pub struct Presenter {
     pub typed: String,
     /// The display the slides fill (`with_monitor`), where the displays are known.
     pub display: Option<usize>,
+    /// The display Swap displays moved this window to, until it is moved again.
+    pub console_display: Option<usize>,
+    /// Where the console drew the slides last frame, and the notes within: the wheel turns the
+    /// slides over the one and scrolls the other.
+    wheel_areas: Option<(Rect, Option<Rect>)>,
     /// The slides window fills its display. Where the displays aren't known it opens as a window,
     /// to be moved to the projector, and the presenter makes it fill that display.
     pub full_screen: bool,
@@ -218,6 +223,8 @@ impl PdfCraftApp {
             grid: false,
             typed: String::new(),
             display,
+            console_display: None,
+            wheel_areas: None,
             full_screen: display.is_some(),
             tool,
             fill,
@@ -246,11 +253,50 @@ impl PdfCraftApp {
     /// window is ([`audience_display`]).
     fn audience_display_now(&self) -> Option<usize> {
         let displays = (self.displays.as_ref()?)();
+        audience_display(&displays, self.window_centre(&displays)?)
+    }
+
+    /// The centre of this window in the desktop's points; where it isn't known, the first
+    /// display's.
+    fn window_centre(&self, displays: &[Rect]) -> Option<Pos2> {
         let ctx = self.ctx.as_ref()?;
-        let rect = ctx.input(|i| i.viewport().outer_rect.or(i.viewport().inner_rect))?;
+        let rect = ctx.input(|i| i.viewport().outer_rect.or(i.viewport().inner_rect));
         // egui's points times its zoom are the desktop's points.
         let zoom = ctx.zoom_factor();
-        audience_display(&displays, pos2(rect.center().x * zoom, rect.center().y * zoom))
+        rect.map(|r| pos2(r.center().x * zoom, r.center().y * zoom)).or_else(|| displays.first().map(|d| d.center()))
+    }
+
+    /// Swap displays: the slides go to the display this window is on, and this window to the one
+    /// they were on, filling it. For when the slides went to the laptop's screen and the console to
+    /// the projector.
+    pub fn swap_presenter_displays(&mut self) {
+        let Some(displays) = self.displays.as_ref().map(|d| d()) else { return };
+        if displays.len() < 2 {
+            return;
+        }
+        let console = match self.presenter.as_ref().and_then(|p| p.console_display) {
+            Some(d) => d,
+            None => self.window_centre(&displays).and_then(|c| displays.iter().position(|d| d.contains(c))).unwrap_or(0),
+        };
+        let Some(p) = self.presenter.as_mut() else { return };
+        let slides = p.display.filter(|&d| d != console && d < displays.len()).unwrap_or(if console == 0 { 1 } else { 0 });
+        p.display = Some(console);
+        p.console_display = Some(slides);
+        p.full_screen = true;
+        // This window, on the slides' former display: out of full screen first (a full-screen
+        // window can't be moved), to its corner, then filling it.
+        if let Some(ctx) = &self.ctx {
+            let zoom = ctx.zoom_factor().max(0.1);
+            let target = displays[slides];
+            let corner = pos2((target.min.x + 40.0) / zoom, (target.min.y + 40.0) / zoom);
+            let root = egui::ViewportId::ROOT;
+            if ctx.input(|i| i.viewport().fullscreen == Some(true)) {
+                ctx.send_viewport_cmd_to(root, egui::ViewportCommand::Fullscreen(false));
+            }
+            ctx.send_viewport_cmd_to(root, egui::ViewportCommand::Maximized(false));
+            ctx.send_viewport_cmd_to(root, egui::ViewportCommand::OuterPosition(corner));
+            ctx.send_viewport_cmd_to(root, egui::ViewportCommand::Maximized(true));
+        }
     }
 }
 
@@ -329,6 +375,7 @@ pub(crate) fn frame(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> bool {
     app.active = Some(index);
     let ctx = ui.ctx().clone();
     tick(app, index, ctx.input(|i| i.time));
+    console_wheel(app, index, &ctx);
     slides_window(app, index, &ctx);
     // The slides window may have closed its tab (a close asked for on the page).
     if app.views.get(index).is_none_or(|v| v.id != doc) {
@@ -452,11 +499,41 @@ fn console(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         if open_grid {
             ui.scope_builder(UiBuilder::new().max_rect(body), |ui| grid(app, index, ui, &t));
         } else {
-            slides_and_notes(app, index, ui, body, &t);
+            let notes = slides_and_notes(app, index, ui, body, &t);
+            if let Some(p) = app.presenter.as_mut() {
+                p.wheel_areas = Some((body, notes));
+            }
+        }
+        if open_grid && let Some(p) = app.presenter.as_mut() {
+            p.wheel_areas = None;
         }
         let bar = Rect::from_min_max(pos2(body.min.x, body.max.y + 12.0), pos2(body.max.x, body.max.y + 12.0 + bottom_h));
         ui.scope_builder(UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| bottom_bar(app, index, ui));
         ui.advance_cursor_after_rect(bar);
+    });
+}
+
+/// The wheel over the console's slides turns them as it turns single pages (a notch a page, a
+/// trackpad swipe one), before anything else reads it: the wheel is then the console's alone.
+/// Over the notes, or the grid of slides, it scrolls them instead.
+fn console_wheel(app: &mut PdfCraftApp, index: usize, ctx: &egui::Context) {
+    let Some((slides, notes)) = app.presenter.as_ref().and_then(|p| p.wheel_areas) else { return };
+    let over = ctx.pointer_hover_pos().is_some_and(|at| slides.contains(at) && !notes.is_some_and(|n| n.contains(at)));
+    if !over || app.modal_open() {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    let Some(view) = app.views.get_mut(index) else { return };
+    for e in crate::motion::gesture_wheel_events(ctx) {
+        if let egui::Event::MouseWheel { unit, delta, phase, modifiers, .. } = e {
+            // Zooming (⌘ or Ctrl) and sideways scrolling (Shift) never turn slides.
+            let dy = if modifiers.command || modifiers.ctrl || modifiers.shift { 0.0 } else { delta.y };
+            view.single_page_wheel(unit, dy, phase, now, true);
+        }
+    }
+    ctx.input_mut(|i| {
+        i.events.retain(|e| !matches!(e, egui::Event::MouseWheel { .. }));
+        i.smooth_scroll_delta = egui::Vec2::ZERO;
     });
 }
 
@@ -545,10 +622,11 @@ fn slide_half(notes: Option<Side>) -> Option<Side> {
     notes.map(|s| if s == Side::Right { Side::Left } else { Side::Right })
 }
 
-fn slides_and_notes(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, body: Rect, t: &Tokens) {
-    let Some(doc) = app.presenter.as_ref().map(|p| p.doc) else { return };
+/// Returns where the notes are: the wheel scrolls them there, and turns the slides elsewhere.
+fn slides_and_notes(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, body: Rect, t: &Tokens) -> Option<Rect> {
+    let doc = app.presenter.as_ref().map(|p| p.doc)?;
     let labels = labels(app, doc);
-    let Some(document) = app.session.get(doc) else { return };
+    let document = app.session.get(doc)?;
     let pages = &document.info.pages;
     let view = &mut app.views[index];
     let current = view.current;
@@ -563,7 +641,7 @@ fn slides_and_notes(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, body
     let right = Rect::from_min_max(pos2(left.max.x + gap, body.min.y), body.max);
     let caption_h = 28.0;
     let settings = app.presenter_settings;
-    let Some(page) = pages.get(current) else { return };
+    let page = pages.get(current)?;
     let notes_side = settings.notes_half.resolve(page.width, page.height);
     // The current slide, with its number under it.
     let current_area = Rect::from_min_max(left.min, pos2(left.max.x, left.max.y - caption_h));
@@ -614,6 +692,7 @@ fn slides_and_notes(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, body
         notes_rect.min.y += half_h + 12.0;
     }
     ui.scope_builder(UiBuilder::new().max_rect(notes_rect), |ui| notes_editor(app, ui, &labels, current, t));
+    Some(notes_rect)
 }
 
 /// The notes typed for the current slide, editable; and their text size.
@@ -737,8 +816,10 @@ fn bottom_bar(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         p.toggle_cover(Cover::White);
     }
     ui.separator();
+    let mut swap = false;
     if can_switch >= 2 {
-        if ui.button(tl!("Switch display")).on_hover_text(tl!("Show the slides on the next display")).clicked() {
+        swap = ui.button(tl!("Swap displays")).on_hover_text(tl!("Show the slides on this display and move this window to the other one")).clicked();
+        if can_switch > 2 && ui.button(tl!("Next display")).on_hover_text(tl!("Show the slides on the next display")).clicked() {
             p.display = Some(p.display.map_or(suggested.unwrap_or(0), |d| (d + 1) % can_switch));
         }
     } else if ui
@@ -775,6 +856,9 @@ fn bottom_bar(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
             p.end = true;
         }
     });
+    if swap {
+        app.swap_presenter_displays();
+    }
 }
 
 #[cfg(test)]
