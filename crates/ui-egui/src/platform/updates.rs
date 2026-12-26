@@ -157,6 +157,11 @@ impl PdfCraftApp {
 pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // The audience sees the console's window too, sometimes: an offer that comes during a
+        // talk waits for its end, and so does the close of an update that finished meanwhile.
+        if app.presenter.is_some() {
+            return;
+        }
         // The restart helper is scheduled before the app closes, so no update starts over unsaved work.
         let clean = app.first_dirty().is_none();
         match app.updates.show_prompt(ctx, clean) {

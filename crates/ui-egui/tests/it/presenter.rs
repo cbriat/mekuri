@@ -218,3 +218,43 @@ fn swap_displays_puts_the_slides_where_the_console_was_and_the_console_where_the
     assert_eq!(p.console_display, Some(1), "the console moved to the one the slides were on");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_update_offer_waits_for_the_end_of_the_talk() {
+    let dir = folder("update");
+    let path = dir.join("talk.pdf").to_string_lossy().into_owned();
+    let bytes = pdf_pages(2);
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
+        let mut app = PdfCraftApp::new();
+        app.run_inline = true;
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("talk.pdf", Some(path.clone()), bytes.clone()).unwrap();
+        let release = craft_update::Release {
+            tag: "v99.0.0".into(),
+            version: craft_update::parse_version("v99.0.0"),
+            html_url: "https://github.com/storytold/pdfcraft/releases/tag/v99.0.0".into(),
+            ..Default::default()
+        };
+        app.set_update_source(std::sync::Arc::new(move || Ok(Some(release.clone()))));
+        app.set_startup_update_check(true);
+        app
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while h.query_by_label_contains("is available").is_none() {
+        h.run_steps(2);
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for the update offer");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    present(&mut h);
+    assert!(h.query_by_label_contains("is available").is_none(), "no offer over the console");
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(3);
+    assert_eq!(current(&h), 1, "the console's keys still turn the slides");
+
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().presenter.is_none());
+    assert!(h.query_by_label_contains("is available").is_some(), "the offer comes back after the talk");
+    let _ = std::fs::remove_dir_all(&dir);
+}
