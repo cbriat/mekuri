@@ -222,10 +222,38 @@ fn prepare(job: Job) -> ResultKind {
         Some(SourceKind::Image | SourceKind::Text) => return ResultKind::Conversion(bytes),
         // LibreOffice takes seconds: it runs here, and the frame thread only opens the result.
         Some(SourceKind::Office) => return ResultKind::Converted(pdfcraft_engine::office_to_pdf(&job.name, &bytes).map_err(|e| e.to_string())),
-        Some(SourceKind::Pdf) | None => {}
+        Some(SourceKind::Pdf | SourceKind::Djvu) | None => {}
     }
+    // A DjVu document opens as it is. An indirect one (an index file and a file per page) is read
+    // with its pages, from beside the index, into one file the reader keeps.
+    let bytes = match (&job.input, pdfcraft_engine::source_kind(&job.name, &bytes)) {
+        (Input::Path(path), Some(SourceKind::Djvu)) => match indirect_djvu(path, &bytes) {
+            Some(Ok(bundled)) => Arc::new(bundled),
+            Some(Err(e)) => return ResultKind::ReadFailed(e),
+            None => bytes,
+        },
+        _ => bytes,
+    };
     let result = job.context.prepare_open(job.name, job.path, bytes.clone(), job.password.as_deref().map(String::as_str));
     ResultKind::Prepared { bytes, result: Box::new(result) }
+}
+
+/// The indirect DjVu document whose index is the file at `path` (`index`), bundled with its pages,
+/// which are read from the same folder by name only. `None` when it is not an indirect document.
+fn indirect_djvu(path: &std::path::Path, index: &[u8]) -> Option<Result<Vec<u8>, String>> {
+    let folder = path.parent()?;
+    let read = |name: &str| -> std::io::Result<Vec<u8>> {
+        let plain = !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0']);
+        if !plain {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file name"));
+        }
+        std::fs::read(folder.join(name))
+    };
+    pdfcraft_render::bundle_indirect_djvu(index, read).map(|r| {
+        r.map_err(|e| {
+            format!("its pages are files of their own, and they couldn't all be read beside it ({e}); keep the DjVu files of the document together")
+        })
+    })
 }
 
 #[cfg(test)]

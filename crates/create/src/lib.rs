@@ -4,6 +4,7 @@
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, Stream, serialize};
 
+mod djvu;
 mod extract;
 mod text_font;
 mod upright_image;
@@ -583,6 +584,8 @@ fn tiff_pages_within(name: &str, bytes: &[u8], wanted: usize, budget: usize) -> 
     Ok(out)
 }
 
+pub use djvu::DJVU_EXTENSIONS;
+
 /// What a file picked for Create is, by its bytes (and, for text, its name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceKind {
@@ -591,6 +594,8 @@ pub enum SourceKind {
     Text,
     /// A Word, Excel, PowerPoint or OpenDocument file, converted through LibreOffice.
     Office,
+    /// A DjVu document: opened for reading as it is, never converted.
+    Djvu,
 }
 
 /// File extensions of the images Create converts to PDF.
@@ -644,6 +649,9 @@ pub fn source_kind(name: &str, bytes: &[u8]) -> Option<SourceKind> {
     }
     if is_office(name, bytes) {
         return Some(SourceKind::Office);
+    }
+    if djvu::is_djvu(bytes) {
+        return Some(SourceKind::Djvu);
     }
     let lower = name.to_ascii_lowercase();
     (lower.ends_with(".txt") || lower.ends_with(".text")).then_some(SourceKind::Text)

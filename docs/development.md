@@ -161,6 +161,10 @@ View ▸ Presenter screen (⇧⌘L / Ctrl+Shift+L) shows the slides full screen 
 
 Speaker notes are kept beside the PDF in plain text, `talk.pdf` → `talk.notes.md`: a `## Page N` heading (N from 1) starts a page's notes. A page without notes shows those of the page before it with the same label, so a LaTeX Beamer slide's steps share its notes. The file is written a second after typing stops and read again when an editor changes it. Pages twice as wide as a slide (Beamer's `show notes on second screen=right`) show their left half to the audience and their right half in the console; the console's Notes on the page menu picks the half, or none.
 
+## DjVu documents
+
+DjVu files (`.djvu`, `.djv`) open for reading as they are, never converted: `crates/render/src/djvu.rs` reads them with djvu-rs (safe Rust, written from the public DjVu v3 specification). `inspect` gives their pages (a page's size in points is its scan's size at its resolution), bookmarks and title; the render workers draw pages and tiles at any scale and read the text layer, so zoom, thumbnails, search, text selection and the presenter screen work as for a PDF. It prints as pictures of its pages (300 dpi, or the Print as image resolution). The document has no editing structure, so it is read-only, has nothing to save (Save As says so) and closes without a question. An indirect DjVu (an index file and a file per page) is bundled with its pages from beside the index as it opens. Not yet: exporting, and the other tools that rebuild a PDF (they refuse a DjVu document or find no PDF in it).
+
 ## Environment variables
 
 | Variable | Effect |

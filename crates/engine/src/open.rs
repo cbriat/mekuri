@@ -322,6 +322,8 @@ impl Session {
                     None,
                 )
             }
+            // A DjVu document is read as it is: there is nothing to edit it with.
+            _ if pdfcraft_render::is_djvu(&bytes) => (None, Some("DjVu documents open for reading only".into())),
             Ok(Err(e)) => (None, Some(e.to_string())),
             Err(_) => (None, Some("the document structure could not be read for editing".into())),
         };

@@ -26,13 +26,18 @@ pub fn rasterize(doc: &Document, pages: &[usize], raster: &Raster, content: Cont
     // Printing is not the View event: a layer the auto state turns off on screen keeps its
     // configured state on paper, as in a print that goes out as vectors.
     config.for_print = true;
-    let (printed, layers) = guard(|| -> Result<(Vec<u8>, Option<Vec<pdfcraft_render::Layer>>), String> {
-        let mut cos = pdfcraft_cos::Document::open_with_password(src.bytes.clone(), config.password.as_deref()).map_err(|e| e.to_string())?;
-        pdfcraft_print::keep_printed(&mut cos, content);
-        // The layers as the vector print sets them: as shown, then the Print event's auto state.
-        let layers = print_layer_states(&cos, &doc.info.layers);
-        Ok((write_incremental(&cos, &SaveOptions::default()).map_err(|e| e.to_string())?, layers))
-    })??;
+    // A DjVu document is drawn from itself: it has no comments, fields or layers to choose from.
+    let (printed, layers) = if doc.is_djvu() {
+        (src.bytes.to_vec(), None)
+    } else {
+        guard(|| -> Result<(Vec<u8>, Option<Vec<pdfcraft_render::Layer>>), String> {
+            let mut cos = pdfcraft_cos::Document::open_with_password(src.bytes.clone(), config.password.as_deref()).map_err(|e| e.to_string())?;
+            pdfcraft_print::keep_printed(&mut cos, content);
+            // The layers as the vector print sets them: as shown, then the Print event's auto state.
+            let layers = print_layer_states(&cos, &doc.info.layers);
+            Ok((write_incremental(&cos, &SaveOptions::default()).map_err(|e| e.to_string())?, layers))
+        })??
+    };
     if let Some(layers) = layers {
         config.layers = std::sync::Arc::new(layers.iter().map(|l| (l.id.0 as i32, l.id.1 as i32, l.visible)).collect());
     }

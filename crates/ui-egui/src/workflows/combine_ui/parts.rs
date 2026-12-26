@@ -39,12 +39,13 @@ fn combinable(ext: &str) -> bool {
 }
 
 /// Whether Combine takes a file by what it is: a PDF (by its header or its name) or an image or
-/// text file it converts, as `Session::as_pdf_inline` tells them apart. Not an Office document:
-/// converting one runs LibreOffice for seconds, which Combine can't do on the frame thread, so
-/// it is left out and named rather than listed as a file that can't be read.
+/// text file it converts, as `Session::as_pdf_inline` tells them apart. Not an Office or DjVu
+/// document: converting one runs LibreOffice, or decodes a whole book, for seconds, which Combine
+/// can't do on the frame thread, so it is left out and named rather than listed as a file that
+/// can't be read.
 pub(super) fn takes(name: &str, bytes: &[u8]) -> bool {
     match pdfcraft_engine::source_kind(name, bytes) {
-        Some(pdfcraft_engine::SourceKind::Office) => false,
+        Some(pdfcraft_engine::SourceKind::Office | pdfcraft_engine::SourceKind::Djvu) => false,
         Some(_) => true,
         None => name.to_ascii_lowercase().ends_with(".pdf"),
     }

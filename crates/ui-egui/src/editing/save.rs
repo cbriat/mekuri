@@ -49,6 +49,11 @@ impl PdfCraftApp {
     /// [`Self::save_view`], then `after` once the document is written: now, or on a later frame
     /// when the user had to choose where. `after` never runs when the save fails or is cancelled.
     pub(crate) fn save_then(&mut self, index: usize, target: SaveTarget, after: impl FnOnce(&mut Self) + Send + 'static) -> bool {
+        // A DjVu document is read, not saved: Save As would write the DjVu file under the name of a PDF.
+        if self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(pdfcraft_engine::Document::is_djvu) {
+            self.notify_tr("DjVu documents open for reading only: there is nothing to save.");
+            return false;
+        }
         // What's typed in a field is part of what's saved (#166).
         if let Some(id) = self.views.get(index).map(|v| v.id)
             && !self.commit_typing_in(id)

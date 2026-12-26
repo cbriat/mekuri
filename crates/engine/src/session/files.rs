@@ -75,6 +75,10 @@ impl Session {
                 "{name}: Word, Excel and PowerPoint files can't be added here yet; open it with File ▸ Open, which converts it to a PDF"
             )));
         }
+        // A DjVu document is read as it is: it opens with File ▸ Open, and isn't made into a PDF.
+        if kind == SourceKind::Djvu {
+            return Err(EditError::Source(format!("{name}: DjVu documents open for reading with File ▸ Open; they aren't converted to PDF")));
+        }
         let title = name.rsplit_once('.').map_or(name, |(s, _)| s);
         // Image decoders read untrusted bytes: a panic in one must not take the app down.
         let created = guard(|| match kind {
@@ -82,6 +86,7 @@ impl Session {
             SourceKind::Image => self.create_from_images(&[(name.to_string(), bytes.to_vec())]),
             SourceKind::Text => self.create_from_text(title, &decode_text(bytes)),
             SourceKind::Office => office_to_pdf(name, bytes),
+            SourceKind::Djvu => Err(EditError::Source(format!("{name}: DjVu documents aren't converted to PDF"))),
         })
         .map_err(|_| EditError::Source(format!("{name}: the file could not be read")))?;
         Ok((kind, created?))
@@ -135,7 +140,7 @@ impl Session {
     fn as_pdf_with(&self, name: &str, bytes: &Arc<Vec<u8>>, office: Office) -> Result<Arc<Vec<u8>>, EditError> {
         let pdf = match source_kind(name, bytes) {
             Some(SourceKind::Pdf) => true,
-            Some(SourceKind::Image | SourceKind::Text | SourceKind::Office) => false,
+            Some(SourceKind::Image | SourceKind::Text | SourceKind::Office | SourceKind::Djvu) => false,
             None => name.to_ascii_lowercase().ends_with(".pdf"),
         };
         if pdf { Ok(bytes.clone()) } else { self.convert(name, bytes, office).map(|(_, pdf)| pdf) }
@@ -240,9 +245,11 @@ impl Session {
             grayscale: settings.raster.as_ref().is_some_and(|r| r.grayscale),
             colour: settings.raster.as_ref().and_then(|r| r.colour.clone()),
         });
+        // A DjVu document is pictures already: it always prints as them, at 300 dpi unless asked.
+        let djvu = doc.is_djvu().then(|| print::Raster { dpi: 300.0, ..print::Raster::default() });
         // Print as image: the pages used become pictures first, then the picture document is
         // imposed in their place (its page k is the k-th distinct source page used).
-        if let Some(raster) = low_res.as_ref().or(settings.raster.as_ref()) {
+        if let Some(raster) = low_res.as_ref().or(settings.raster.as_ref()).or(djvu.as_ref()) {
             let mut distinct: Vec<usize> = Vec::new();
             for &p in &settings.pages {
                 if !distinct.contains(&p) {

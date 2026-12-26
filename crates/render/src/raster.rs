@@ -555,19 +555,25 @@ pub struct PageRenderer {
     bytes: Arc<Vec<u8>>,
     config: RenderConfig,
     pdf: Option<Pdf>,
+    /// A DjVu document's pages, drawn in place of a PDF's (`crate::djvu`).
+    djvu: Option<crate::djvu::DjvuRenderer>,
     settings: InterpreterSettings,
     stats: RenderStats,
 }
 
 impl PageRenderer {
     pub fn new(bytes: Arc<Vec<u8>>, config: RenderConfig) -> Self {
-        let pdf = parse(&bytes, config.password.as_deref());
+        let djvu = crate::djvu::is_djvu(&bytes).then(|| crate::djvu::DjvuRenderer::new(&bytes).ok()).flatten();
+        let pdf = if djvu.is_some() { None } else { parse(&bytes, config.password.as_deref()) };
         let settings = config.settings();
-        Self { bytes, config, pdf, settings, stats: RenderStats { parser_builds: 1, ..RenderStats::default() } }
+        Self { bytes, config, pdf, djvu, settings, stats: RenderStats { parser_builds: 1, ..RenderStats::default() } }
     }
 
     pub fn page_count(&self) -> usize {
-        self.pdf.as_ref().map(|p| p.pages().len()).unwrap_or(0)
+        match &self.djvu {
+            Some(djvu) => djvu.page_count(),
+            None => self.pdf.as_ref().map(|p| p.pages().len()).unwrap_or(0),
+        }
     }
 
     /// Snapshot the work counters collected by this renderer.
@@ -577,6 +583,15 @@ impl PageRenderer {
 
     /// Extract one page for statistics, with semantic exclusions. Never rasterizes or panics.
     pub fn filtered_text(&mut self, page: usize, filter: crate::text::TextFilter) -> Result<crate::PageText, String> {
+        // A DjVu text layer has no running headers or artifacts to leave out: its text is all.
+        if let Some(djvu) = &self.djvu {
+            let _ = filter;
+            let req = RenderRequest { page, kind: RequestKind::Text, ..Default::default() };
+            return match djvu.render(req) {
+                Ok((_, _, _, text)) => Ok(text.map(|t| (*t).clone()).unwrap_or_default()),
+                Err((e, _)) => Err(e),
+            };
+        }
         let pdf = self.pdf.as_ref().ok_or("the document could not be parsed")?;
         self.stats.text_interpretations = self.stats.text_interpretations.saturating_add(1);
         catch_unwind(AssertUnwindSafe(|| crate::text::extract_page_filtered(pdf, page, &self.settings, filter)))
@@ -586,6 +601,10 @@ impl PageRenderer {
     /// Render one page. Never panics.
     pub fn render(&mut self, req: RenderRequest) -> RenderedPage {
         let start = Stopwatch::start();
+        if let Some(djvu) = &self.djvu {
+            self.stats.render_requests += 1;
+            return finish(req, start, djvu.render(req), Vec::new());
+        }
         if self.pdf.is_some() {
             self.stats.render_requests += 1;
             if req.tile.is_some() {

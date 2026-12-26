@@ -527,6 +527,10 @@ pub(super) fn worker(
     out: Arc<WorkQueue>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 ) {
+    // A DjVu document has no PDF parser to share: each worker reads it for itself.
+    if crate::djvu::is_djvu(&bytes) {
+        return djvu_worker(id, &bytes, &shared, &wake, &out, &stop);
+    }
     let warnings = Arc::new(Mutex::new(Vec::new()));
     // A local cell keeps Pdf borrows used by RenderCache stable. Drop both on an
     // epoch change/panic before publishing an error or taking another request.
@@ -759,3 +763,71 @@ pub(super) fn worker(
         }
     }
 }
+
+/// [`worker`] for a DjVu document: the same queue, cancellation, watchdog and stuck pages, with
+/// the pages drawn and read by `crate::djvu`.
+#[cfg(not(target_arch = "wasm32"))]
+fn djvu_worker(id: usize, bytes: &Arc<Vec<u8>>, shared: &Arc<Shared>, wake: &Receiver<()>, out: &Arc<WorkQueue>, stop: &Arc<AtomicBool>) {
+    let renderer = crate::djvu::DjvuRenderer::new(bytes);
+    loop {
+        let Some(req) = shared.queue.pop() else {
+            if wake.recv().is_err() {
+                return; // pool dropped
+            }
+            continue;
+        };
+        if shared.queue.cancel_obsolete(req) {
+            continue;
+        }
+        if lock(&shared.stuck).contains(&req.into()) {
+            let error = format!("page {} was skipped earlier because rendering failed or took too long", req.page + 1);
+            let page = RenderedPage {
+                request: req,
+                width: 0,
+                height: 0,
+                rgba: Pixels::default(),
+                error: Some(error),
+                text: None,
+                warnings: Vec::new(),
+                millis: 0,
+            };
+            if out.send_valid(page, None).is_err() {
+                return;
+            }
+            continue;
+        }
+        let start = Stopwatch::start();
+        shared.stats.record_request(req);
+        let request_valid = Arc::new(AtomicBool::new(true));
+        if let Some(slot) = lock(&shared.busy).get_mut(id) {
+            *slot = Some(Busy {
+                request: req,
+                since: std::time::Instant::now(),
+                stage: BusyStage::Private,
+                cancelled: Arc::new(AtomicBool::new(false)),
+                valid: request_valid.clone(),
+            });
+        }
+        if stop.load(Ordering::Acquire) {
+            return;
+        }
+        let r = catch_unwind(AssertUnwindSafe(|| match &renderer {
+            Ok(djvu) => djvu.render(req),
+            Err(e) => Err((format!("the DjVu document could not be read ({e})"), false)),
+        }))
+        .unwrap_or_else(|panic| Err((format!("renderer crashed on page {}: {}", req.page + 1, panic_message(&panic)), true)));
+        // The watchdog answered for this request and started a replacement meanwhile: retire.
+        if lock(&shared.busy).get_mut(id).is_none_or(|slot| slot.take().is_none()) {
+            return;
+        }
+        if matches!(r, Err((_, true))) {
+            lock(&shared.stuck).insert(req.into());
+        }
+        if out.send_valid_with_tokens(finish(req, start, r, Vec::new()), vec![request_valid]).is_err() {
+            return;
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn djvu_worker(_: usize, _: &Arc<Vec<u8>>, _: &Arc<Shared>, _: &Receiver<()>, _: &Arc<WorkQueue>, _: &Arc<AtomicBool>) {}

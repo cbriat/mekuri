@@ -32,6 +32,10 @@ pub fn check_pages(bytes: Arc<Vec<u8>>, password: Option<&str>, expected: usize)
 /// Inspect a document. Fails only if the renderer itself cannot open the file (or needs a
 /// password). Never panics: parser crashes are caught and reported.
 pub fn inspect(bytes: Arc<Vec<u8>>, password: Option<&str>) -> Result<DocInfo, OpenError> {
+    // A DjVu document is read as it is (crate::djvu).
+    if crate::djvu::is_djvu(&bytes) {
+        return crate::djvu::inspect(&bytes);
+    }
     let pdf = crate::backend::open(bytes.clone(), password)?;
     let mut info = DocInfo { file_size: bytes.len(), pdf_version: version_label(&format!("{:?}", pdf.version())), ..Default::default() };
     let pages = catch_unwind(AssertUnwindSafe(|| {

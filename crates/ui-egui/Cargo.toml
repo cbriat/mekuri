@@ -106,6 +106,8 @@ image = { version = "0.25", default-features = false }
 # Glyph-coverage test of the interface fonts; the same skrifa pdfcraft-fonts already uses.
 skrifa = "0.44"
 proptest = { workspace = true }
+# Makes the DjVu documents the open tests read (tests/it/djvu.rs), with the reader the app converts them with.
+djvu-rs = { version = "0.46", default-features = false, features = ["std"] }
 
 [build-dependencies]
 serde_json = { workspace = true }

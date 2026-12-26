@@ -484,6 +484,11 @@ impl Document {
     }
 
     /// Signed: at least one signature field holds a signature.
+    /// Whether this is a DjVu document, read as it is: it has pages to read and nothing to save.
+    pub fn is_djvu(&self) -> bool {
+        pdfcraft_render::is_djvu(&self.bytes)
+    }
+
     pub fn is_signed(&self) -> bool {
         self.signatures.iter().any(|s| s.signed)
     }

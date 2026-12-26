@@ -1678,6 +1678,8 @@ fn files_that_cannot_be_converted_are_refused_clearly() {
     // Damaged inputs of a known type fail with an error, not a panic.
     assert!(s.convert_to_pdf("bad.png", &Arc::new(b"\x89PNG\r\n\x1a\nnope".to_vec())).is_err());
     assert!(s.convert_to_pdf("bad.jpg", &Arc::new(vec![0xFF, 0xD8, 0xFF])).is_err());
+    // A DjVu document opens for reading; it is never converted.
+    assert!(s.convert_to_pdf("book.djvu", &Arc::new(b"AT&TFORM\0\0\0\x10DJVUINFO\0\0".to_vec())).is_err());
     assert!(s.convert_to_pdf("bad.pdf", &Arc::new(b"%PDF-1.7 nope".to_vec())).is_err());
     let err = s.convert_to_pdf("locked.pdf", &protected("pw", "o", -1)).unwrap_err();
     assert_eq!(err, EditError::Source("locked.pdf: it is password-protected".into()));
