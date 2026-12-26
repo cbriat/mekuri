@@ -456,6 +456,7 @@ impl PdfCraftApp {
             macos_association::repair(std::path::Path::new(&p));
             self.recent.retain(|r| r.path != p);
             self.recent_check.opened(&p);
+            self.history.opened(&crate::persist::last_session::absolute(&p), name);
             self.recent.insert(0, RecentFile { name: name.to_string(), path: p, pages, size });
             self.recent.truncate(self.recent_limit);
         }
@@ -1073,6 +1074,8 @@ impl PdfCraftApp {
         if !self.views.iter().any(|v| v.id == id) {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(path) = self.session.get(id).and_then(|d| d.path.clone()) {
+                // History reopens it where it was left.
+                self.history.left_at(&[(crate::persist::last_session::absolute(&path), view.current + 1)]);
                 if self.closed_tabs.len() == 10 {
                     self.closed_tabs.remove(0);
                 }

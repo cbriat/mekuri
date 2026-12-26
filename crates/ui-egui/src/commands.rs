@@ -210,6 +210,12 @@ impl PdfCraftApp {
             "file.close_all" => self.close_all(),
             "file.revert" => self.dialog = Some(Dialog::Revert),
             "file.properties" => self.dialog = Some(Dialog::Properties(PropsTab::Description)),
+            "file.history" => {
+                // Edits made to the file by hand, or by other windows, show at once.
+                self.history.refresh();
+                self.history_ui.focus_search = true;
+                self.dialog = Some(Dialog::History);
+            }
             "file.word_count" => self.dialog = Some(Dialog::WordCount),
             "protect.properties" => self.dialog = Some(Dialog::Properties(PropsTab::Security)),
             // A restricted document's security changes once its permissions password is entered.
@@ -338,6 +344,9 @@ impl PdfCraftApp {
                     self.views[i].set_fit(fit);
                 }
             }
+            "view.presenter" => self.toggle_presenter(),
+            // The presenter screen shows the slides full screen already.
+            "view.full_screen" if self.presenter.is_some() => {}
             "view.full_screen" => {
                 let on = !self.full_screen;
                 match self.ctx.clone() {

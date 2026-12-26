@@ -46,6 +46,11 @@ impl PdfCraftApp {
         if chords {
             self.registry_shortcuts(ctx);
         }
+        // The presenter screen has keys of its own, and the page's are not wanted meanwhile.
+        if self.presenter.is_some() {
+            crate::presenter::keys(self, ctx);
+            return;
+        }
         // Esc closes one thing at a time: a Combine file shown large, an open menu, or the camera,
         // a selection or the find bar on the page go first, and full screen stays (#5302). With
         // the Esc leaves full screen preference off, only ⌘L / Ctrl+L leaves it.

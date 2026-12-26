@@ -102,6 +102,8 @@ pub(crate) type GridFile = (String, Result<Vec<u8>, std::path::PathBuf>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     WordCount,
+    /// File ▸ History (`crate::persist::history`).
+    History,
     CreateImages,
     Properties(PropsTab),
     About,

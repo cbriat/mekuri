@@ -1083,7 +1083,7 @@ fn rail_view_menu(ui: &mut egui::Ui, view: &mut DocView) -> Option<&'static str>
     ui.separator();
     picked = page_display_menu(ui, view).or(picked);
     ui.separator();
-    for (id, label) in [("view.read_mode", "Read mode"), ("view.full_screen", "Full screen mode")] {
+    for (id, label) in [("view.read_mode", "Read mode"), ("view.full_screen", "Full screen mode"), ("view.presenter", "Presenter screen")] {
         if ui.button(tl!(label)).clicked() {
             picked = Some(id);
         }

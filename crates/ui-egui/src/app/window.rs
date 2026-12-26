@@ -7,8 +7,10 @@ impl PdfCraftApp {
         self.window_controls.is_some() && !self.system_title_bar
     }
 
-    /// Open tab `index` in a new window ([`crate::NewWindowFn`]) and close it here. The new
-    /// window opens the file, so a tab without one, or with changes not saved, stays and says so.
+    /// Move tab `index` to the PdfCraft window under `at`, or else to a new window
+    /// ([`crate::NewWindowFn`]), and close it here. The other window opens the file, so a tab
+    /// without one, or with changes not saved, stays and says so. When the last tab goes to
+    /// another window, this window, left empty, closes.
     pub fn move_tab_to_new_window(&mut self, index: usize, at: Option<egui::Pos2>) {
         let Some(view) = self.views.get(index) else { return };
         let Some(path) = self.session.get(view.id).and_then(|d| d.path.clone()) else {
@@ -22,7 +24,16 @@ impl PdfCraftApp {
         let tab = crate::DetachedTab { path, page: view.current + 1, at };
         let Some(open) = &self.new_window else { return };
         match open(&tab) {
-            Ok(()) => self.request_close_tab(index),
+            Ok(destination) => {
+                self.request_close_tab(index);
+                if destination == crate::TabDestination::OtherWindow
+                    && self.views.is_empty()
+                    && !self.combine_tab.open
+                    && let Some(ctx) = &self.ctx
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
             Err(e) => self.notify_error(e),
         }
     }

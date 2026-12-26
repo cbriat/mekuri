@@ -39,8 +39,7 @@ use uds_windows::{UnixListener, UnixStream};
 use pdfcraft_ui_egui::{OsEvent, OsEventsFn};
 
 /// Longest request read: one line of JSON, far longer than any real list of paths.
-#[cfg_attr(not(any(windows, all(unix, not(target_os = "macos")))), allow(dead_code))]
-const MAX_REQUEST: u64 = 1 << 20;
+pub(crate) const MAX_REQUEST: u64 = 1 << 20;
 
 /// How long either side waits for the other before giving up.
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
@@ -74,14 +73,23 @@ pub struct Server {
 }
 
 impl Server {
-    #[cfg_attr(not(any(windows, all(unix, not(target_os = "macos")))), allow(dead_code))]
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { inbox: Arc::default() }
     }
 
-    /// Queue files from another launch (to open, or to combine) and wake the UI.
-    #[cfg_attr(not(any(windows, all(unix, not(target_os = "macos")))), allow(dead_code))]
-    fn deliver(&self, paths: Vec<String>, combine: bool) {
+    /// Another handle on the same queue, for the thread that fills it.
+    pub(crate) fn handle(&self) -> Self {
+        Self { inbox: Arc::clone(&self.inbox) }
+    }
+
+    /// The queued events, taken (tests; the UI drains them through [`Self::connect`]).
+    #[cfg(test)]
+    pub(crate) fn take(&self) -> Vec<OsEvent> {
+        std::mem::take(&mut self.inbox.lock().unwrap_or_else(PoisonError::into_inner).events)
+    }
+
+    /// Queue files from another launch or window (to open, or to combine) and wake the UI.
+    pub(crate) fn deliver(&self, paths: Vec<String>, combine: bool) {
         if paths.is_empty() {
             return;
         }
@@ -125,7 +133,6 @@ impl Server {
 
 /// The request a launch sends: `{"open":[…]}` (with `"combine":true` for `--combine`) and a
 /// newline.
-#[cfg_attr(not(any(windows, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub fn request(paths: &[String], combine: bool) -> String {
     let mut value = serde_json::json!({ "open": paths });
     if combine {
@@ -139,7 +146,6 @@ pub fn request(paths: &[String], combine: bool) -> String {
 /// The paths a request names and whether they are for Combine files, or `None` when it isn't a
 /// request: anything but one JSON object whose `open` is a non-empty list of non-empty strings
 /// (`combine`, when there, must be a boolean).
-#[cfg_attr(not(any(windows, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub fn parse_request(line: &str) -> Option<(Vec<String>, bool)> {
     let value: serde_json::Value = serde_json::from_str(line.trim_end()).ok()?;
     let open = value.get("open")?.as_array()?;
@@ -347,7 +353,7 @@ fn hand_off(stream: &UnixStream, files: &[String], combine: bool) -> std::io::Re
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
 fn serve(listener: UnixListener) -> Claim {
     let server = Server::new();
-    let inbox = Server { inbox: Arc::clone(&server.inbox) };
+    let inbox = server.handle();
     let started = std::thread::Builder::new().name("single-instance".into()).spawn(move || {
         for stream in listener.incoming() {
             let result = stream.and_then(|s| receive(&s, &inbox));

@@ -9,7 +9,7 @@ use egui::Modifiers;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{DetachedTab, PdfCraftApp};
+use pdfcraft_ui_egui::{DetachedTab, PdfCraftApp, TabDestination};
 
 /// Two portrait pages.
 fn fixture() -> Vec<u8> {
@@ -49,7 +49,7 @@ fn harness() -> (Harness<'static, PdfCraftApp>, Opened) {
         app.open_bytes("untitled.pdf", None, fixture()).unwrap();
         app.new_window = Some(Box::new(move |tab: &DetachedTab| {
             record.lock().unwrap().push((tab.path.clone(), tab.page));
-            Ok(())
+            Ok(TabDestination::NewWindow)
         }));
         app
     });

@@ -31,6 +31,9 @@ chrono = { workspace = true }
 # crate registers the handler (Objective-C interop needs unsafe, which our workspace forbids)
 # behind a safe API. Same version as PhotoCraft. Pinned exactly: review the diff before bumping.
 fmv-macos-events = "=0.1.0"
+# Which displays are connected and where, for the presenter screen's slides window: the same
+# safe Core Graphics bindings winit lists displays with (already in the tree through winit).
+core-graphics = "0.23"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Asks the Wayland compositor which GPU it draws with (linux-dmabuf feedback), so the window is

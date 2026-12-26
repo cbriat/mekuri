@@ -1,5 +1,7 @@
+pub mod history;
 pub mod last_session;
 pub mod last_view;
+pub mod notes;
 pub mod paper;
 pub(crate) mod recent_check;
 pub(super) mod recovery;

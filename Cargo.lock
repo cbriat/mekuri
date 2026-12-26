@@ -4928,6 +4928,7 @@ name = "pdfcraft"
 version = "0.22.0"
 dependencies = [
  "chrono",
+ "core-graphics",
  "craft-update",
  "eframe",
  "egui",

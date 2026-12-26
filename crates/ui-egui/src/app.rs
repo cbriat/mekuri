@@ -206,6 +206,12 @@ impl PdfCraftApp {
             os_events: None,
             host_save: None,
             new_window: None,
+            history: Default::default(),
+            history_ui: Default::default(),
+            window_place: None,
+            displays: None,
+            presenter: None,
+            presenter_settings: Default::default(),
             host_dirty: None,
             close_request: None,
             save_prompt_button: Default::default(),
@@ -570,6 +576,25 @@ impl eframe::App for PdfCraftApp {
     /// Starts an update that waits for the exit. On macOS the process ends before the app is dropped.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.updates.exiting();
+        // History reopens each document where it was left.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let pages: Vec<(String, usize)> = self
+                .first_views()
+                .filter_map(|v| Some((persist::last_session::absolute(self.session.get(v.id)?.path.as_deref()?), v.current + 1)))
+                .collect();
+            self.history.left_at(&pages);
+        }
+        // The desktop app's hooks go now: on macOS the process ends before the app is dropped,
+        // and what they hold cleans up as it goes (the window's files for other windows).
+        self.window_place = None;
+        self.new_window = None;
+        // Notes typed in the last second are still waiting to be written.
+        if let Some(p) = self.presenter.as_mut()
+            && let Err(e) = p.notes.save()
+        {
+            log::warn!("speaker notes: {e}");
+        }
     }
 
     /// Each frame's work before drawing: opens, operating-system and control-channel requests,
@@ -616,6 +641,11 @@ impl PdfCraftApp {
             }
             self.poll_pending_opens();
             self.show_reveal_errors();
+            if let Some(tell) = &mut self.window_place {
+                let (rect, focused, minimized) =
+                    ctx.input(|i| (i.viewport().inner_rect, i.viewport().focused.unwrap_or(false), i.viewport().minimized.unwrap_or(false)));
+                tell(rect, focused, minimized);
+            }
             self.poll_pending_destinations();
         }
         self.check_restored_recent();
@@ -851,6 +881,18 @@ impl PdfCraftApp {
         // The accessible window takes the same name, so a screen reader (AT-SPI on Linux, UIA on
         // Windows) can tell it apart (#4614). egui builds the root node afresh every pass.
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |root| root.set_label(self.window_title.as_str()));
+        // The presenter screen: the console here, the slides in their own window.
+        if crate::presenter::frame(self, ui) {
+            dialogs::show(self, &ctx);
+            self.show_progress(&ctx);
+            widgets::toast(self, &ctx);
+            self.finish_render_frame(&ctx);
+            if let Some(mut control) = self.control.take() {
+                control.finish_frame(&ctx, self);
+                self.control = Some(control);
+            }
+            return;
+        }
         if self.full_screen && self.active.is_some() {
             // Full screen: the page on black, nothing else, as Acrobat's Full Screen Mode (Esc
             // or ⌘L to leave).

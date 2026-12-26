@@ -31,7 +31,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use pdfcraft_ui_egui::PdfCraftApp;
@@ -43,6 +43,7 @@ mod decorations;
 mod logging;
 #[cfg(target_os = "windows")]
 mod motion;
+mod peers;
 mod reopen;
 mod settings;
 mod single_instance;
@@ -481,10 +482,28 @@ fn app_creator<'a>(
             app.restore(&json);
         }
         app.window_state = pdfcraft_ui_egui::window_state::WindowState::started_with(cc.storage);
+        // File ▸ History, beside the settings (docs/development.md).
+        if let Some(dir) = settings_dir() {
+            app.history = pdfcraft_ui_egui::history::History::open(dir.join("history.json"));
+        }
         app.integrated_titlebar = integrated;
         app.window_controls = window_controls;
-        // A tab dragged out of the window opens in a new one (`open_in_new_window`).
-        app.new_window = Some(Box::new(open_in_new_window));
+        // A tab dragged out of the window goes to the PdfCraft window it is let go over, or to a
+        // new one (`move_tab`, src/peers.rs).
+        let (peers, peer_events) = peers::Peers::start(&cc.egui_ctx).map_or((None, None), |(p, e)| (Some(p), Some(e)));
+        let peers = Rc::new(RefCell::new(peers));
+        let placed = Rc::clone(&peers);
+        app.window_place = Some(Box::new(move |rect, focused, minimized| {
+            if let Some(p) = placed.borrow_mut().as_mut() {
+                p.update(rect, focused, minimized);
+            }
+        }));
+        app.new_window = Some(Box::new(move |tab| move_tab(peers.borrow().as_ref(), tab)));
+        // The presenter screen puts the slides on the display this window isn't on.
+        #[cfg(target_os = "macos")]
+        {
+            app.displays = Some(Box::new(displays));
+        }
         if no_reopen {
             app.last_session = Default::default();
         }
@@ -519,6 +538,17 @@ fn app_creator<'a>(
         }
         if let Some(server) = instance {
             app.os_events = Some(server.connect(&cc.egui_ctx, native_wayland(cc)));
+        }
+        // Tabs other PdfCraft windows hand over, besides Finder's files or other launches'.
+        if let Some(mut tabs) = peer_events {
+            app.os_events = Some(match app.os_events.take() {
+                Some(mut first) => Box::new(move || {
+                    let mut events = first();
+                    events.extend(tabs());
+                    events
+                }),
+                None => tabs,
+            });
         }
         if let Some(file) = &control_file {
             let client = app.attach_control(&cc.egui_ctx);
@@ -574,14 +604,26 @@ fn app_creator<'a>(
     })
 }
 
+/// Move a tab to the PdfCraft window it was let go over, or else to a new window of its own.
+fn move_tab(peers: Option<&peers::Peers>, tab: &pdfcraft_ui_egui::DetachedTab) -> Result<pdfcraft_ui_egui::TabDestination, String> {
+    // Absolute: the other window doesn't share this one's working folder, and a file name starting
+    // with '-' is never read as an option.
+    let path = std::path::absolute(&tab.path).map_err(|e| e.to_string())?;
+    if let (Some(peers), Some(at)) = (peers, tab.at)
+        && peers.hand_over(&path.to_string_lossy(), tab.page, at)?
+    {
+        return Ok(pdfcraft_ui_egui::TabDestination::OtherWindow);
+    }
+    open_in_new_window(tab, &path)?;
+    Ok(pdfcraft_ui_egui::TabDestination::NewWindow)
+}
+
 /// Start a PdfCraft window of its own on a tab's file, at its page, with its tab strip under the
 /// point where the tab was let go.
-fn open_in_new_window(tab: &pdfcraft_ui_egui::DetachedTab) -> Result<(), String> {
+fn open_in_new_window(tab: &pdfcraft_ui_egui::DetachedTab, path: &std::path::Path) -> Result<(), String> {
     // From the window's top-left corner to a point on its first tab (below the title bar on macOS).
     const GRIP: egui::Vec2 = egui::vec2(120.0, if cfg!(target_os = "macos") { 47.0 } else { 19.0 });
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // Absolute, so a file name starting with '-' is never read as an option.
-    let path = std::path::absolute(&tab.path).map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(exe);
     command.args(["--new-window", "--no-reopen", "--page", &tab.page.to_string()]);
     if let Some(at) = tab.at {
@@ -967,3 +1009,18 @@ fn pick_adapter(adapters: &[(u32, u32, eframe::wgpu::DeviceType)], displays: &[D
 
 #[cfg(test)]
 mod tests;
+
+/// The displays connected, in the order winit (and `ViewportBuilder::with_monitor`) counts them:
+/// Core Graphics' active displays, each as its area in the desktop's points.
+#[cfg(target_os = "macos")]
+fn displays() -> Vec<egui::Rect> {
+    use core_graphics::display::CGDisplay;
+    CGDisplay::active_displays()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|id| {
+            let b = CGDisplay::new(id).bounds();
+            egui::Rect::from_min_size(egui::pos2(b.origin.x as f32, b.origin.y as f32), egui::vec2(b.size.width as f32, b.size.height as f32))
+        })
+        .collect()
+}

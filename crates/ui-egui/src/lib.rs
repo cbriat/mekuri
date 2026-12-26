@@ -92,6 +92,7 @@ mod frame_guard;
 mod hooks;
 mod persist;
 mod platform;
+pub mod presenter;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_dialog;
 mod state;
@@ -132,7 +133,9 @@ use dialogs::rename_ui;
 use dialogs::standards_ui;
 use dialogs::word_count_ui;
 pub use home::folders_ui;
-pub use hooks::{DetachedTab, FailedInbox, HostDirtyFn, HostSaveFn, Inbox, NewWindowFn, OsEvent, OsEventsFn};
+pub use hooks::{
+    DetachedTab, DisplaysFn, FailedInbox, HostDirtyFn, HostSaveFn, Inbox, NewWindowFn, OsEvent, OsEventsFn, TabDestination, WindowPlaceFn,
+};
 use menus::tab_context;
 use panels::all_tools_ui;
 use panels::comments_panel;
@@ -141,8 +144,10 @@ use panels::organize_panel;
 use panels::page_selection_ui;
 use panels::search_ui;
 pub use panels::side_panels;
+pub use persist::history;
 pub use persist::last_session;
 pub use persist::last_view;
+pub use persist::notes;
 pub use persist::paper;
 use persist::recovery;
 pub use persist::units;
@@ -469,6 +474,10 @@ pub struct PdfCraftApp {
     /// tab coming to the front (Home, a document, Combine files) puts the view away.
     all_tools_tab: (Option<DocId>, bool),
     pub recent: Vec<RecentFile>,
+    /// File ▸ History: every document opened, kept in `history.json` (in memory only until the
+    /// desktop app gives it the file).
+    pub history: persist::history::History,
+    pub(crate) history_ui: dialogs::history_ui::HistoryDraft,
     /// How many recent files to keep, 0 for no list (Preferences ▸ Documents and view, #5572).
     pub recent_limit: usize,
     /// Preferences: reopen the files that were open when PdfCraft last closed (#442).
@@ -578,8 +587,16 @@ pub struct PdfCraftApp {
     pub os_events: Option<OsEventsFn>,
     /// Save delivers to the embedding page instead of downloading (web, see [`HostSaveFn`]).
     pub host_save: Option<HostSaveFn>,
-    /// Opens a tab in a new window ([`NewWindowFn`]): set by the desktop app.
+    /// Moves a tab to another window ([`NewWindowFn`]): set by the desktop app.
     pub new_window: Option<NewWindowFn>,
+    /// Told where the window is every frame ([`WindowPlaceFn`]): set by the desktop app.
+    pub window_place: Option<WindowPlaceFn>,
+    /// The displays connected ([`DisplaysFn`]): set by the desktop app where it can tell.
+    pub displays: Option<DisplaysFn>,
+    /// View ▸ Presenter screen while it is on: the console in this window, the slides in another.
+    pub presenter: Option<Box<presenter::Presenter>>,
+    /// The presenter screen's settings, kept from one talk to the next in this run.
+    pub presenter_settings: presenter::Settings,
     /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
     pub host_dirty: Option<HostDirtyFn>,
     /// A pending "save changes?" question (closing a dirty tab or quitting).

@@ -138,6 +138,29 @@ the app logs the failure and continues using the original preferences folder.
 The existing PrintCraft-to-PdfCraft migration runs first. macOS, Windows and portable
 copies retain their current preferences locations.
 
+File ▸ History (⌘Y) keeps every document opened in `history.json`, beside `app.ron` (on macOS
+`~/Library/Application Support/PdfCraft/`). It is plain JSON meant to be edited by hand:
+`{"version": 1, "entries": [{"path", "name", "opened" (RFC 3339), "page" (from 1)}]}`, newest
+first, at most 10,000 entries. Every change reads the file again first, so hand edits and other
+windows' entries are kept; a file that can't be read is never written over, and the History
+window says what is wrong with it.
+
+## Windows and tabs
+
+Each window is a process of its own. A tab dragged out of a window and let go over another
+PdfCraft window moves there; let go anywhere else, it opens in a new window (`--new-window
+--no-reopen --window-at X,Y --page N <file>`). The tab menu's Move to New Window does the
+latter. Only a tab whose file holds all its changes moves. Windows find each other through
+`<pid>.sock` and `<pid>.json` in a folder only the user can reach: `$TMPDIR/pdfcraft-windows`
+on macOS, `$XDG_RUNTIME_DIR/pdfcraft/windows` on Linux and the BSDs. On Windows, tabs always
+move to a new window.
+
+## Presenter screen
+
+View ▸ Presenter screen (⇧⌘L / Ctrl+Shift+L) shows the slides full screen in a window of their own and, in the app's window, a console with the current and next slides, speaker notes, the elapsed time, the time on the slide, the time left (when a talk length is set) and the clock. On macOS the slides go to the display the app's window isn't on (Core Graphics lists the displays); with one display, or on Windows and Linux, the slides open as a window to move to the projector and fill with Fill the screen. Keys, in either window: → ↓ Space Page Down N forward, ← ↑ Page Up P Backspace back, Home and End, digits and Enter to go to a slide, B and W for a black or white screen, G for every slide, Esc to close one thing at a time and then end.
+
+Speaker notes are kept beside the PDF in plain text, `talk.pdf` → `talk.notes.md`: a `## Page N` heading (N from 1) starts a page's notes. A page without notes shows those of the page before it with the same label, so a LaTeX Beamer slide's steps share its notes. The file is written a second after typing stops and read again when an editor changes it. Pages twice as wide as a slide (Beamer's `show notes on second screen=right`) show their left half to the audience and their right half in the console; the console's Notes on the page menu picks the half, or none.
+
 ## Environment variables
 
 | Variable | Effect |
