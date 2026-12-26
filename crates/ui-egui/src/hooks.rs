@@ -26,6 +26,21 @@ pub type OsEventsFn = Box<dyn FnMut() -> Vec<OsEvent>>;
 /// for saves; without it the browser downloads the file.
 pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 
+/// A saved document to open in a window of its own: the tab dragged out of the window, or
+/// moved by the tab menu's Move to New Window.
+pub struct DetachedTab {
+    /// The file, as the tab opened it.
+    pub path: String,
+    /// The page the tab was on, from 1.
+    pub page: usize,
+    /// Where on screen the tab was let go, in points: the new window's tab strip goes there.
+    pub at: Option<egui::Pos2>,
+}
+
+/// Opens a [`DetachedTab`] in a new PdfCraft window (set by the desktop app); without it, tabs
+/// stay in their window.
+pub type NewWindowFn = Box<dyn Fn(&DetachedTab) -> Result<(), String>>;
+
 /// Told every frame whether any tab has unsaved work, or an OCR review is not yet accepted or
 /// rejected, so a host page can warn before leaving.
 pub type HostDirtyFn = Box<dyn FnMut(bool)>;

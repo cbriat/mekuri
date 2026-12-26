@@ -17,6 +17,8 @@
 //!
 //! `--new-window` opens a window of its own. Without it, on Windows, a launch that only names files
 //! hands them to the PdfCraft already running, where they open as tabs (`single_instance`).
+//! A tab dragged out of a window (or moved by Move to New Window) starts one with `--new-window
+//! --no-reopen --window-at X,Y`: last session's files stay closed, and the window opens there.
 //!
 //! `--control <file>` enables the UI control channel (off by default): the app listens on a random
 //! loopback port and writes `{"port", "token", "pid"}` to `<file>` (owner-only permissions). The
@@ -70,6 +72,8 @@ Opens the files in the PdfCraft desktop app.
 Options:
   --two-paged                 open command-line PDFs in noncontinuous two-page view
   --new-window                open a window of its own instead of passing the files to a running PdfCraft
+  --window-at X,Y             put the window's top-left corner at X,Y on screen (points)
+  --no-reopen                 leave last session's files closed
   --create-images [images…]   put the images in one PDF and ask for the page DPI
   --combine files…            add the files to the Combine files tab, of a running PdfCraft if there is one
   --control <file>            enable the UI control channel (pdfcraft-cli ui --control <file> …)
@@ -245,7 +249,7 @@ fn main() -> eframe::Result {
     }
     startup.files = rejoin_split_paths(startup.files, |p| std::path::Path::new(p).is_file());
     let may_hand_off = startup.may_hand_off();
-    let startup::Arguments { files, options, control_file, create_images, combine, two_paged, .. } = startup;
+    let startup::Arguments { files, options, control_file, create_images, combine, two_paged, window_at, no_reopen, .. } = startup;
     // macOS: the tab strip sits below the system title bar unless asked into it (src/decorations.rs).
     let integrated = decorations::mac_tabs_in_title_bar();
     // GNOME on Wayland leaves the window frame to the app (src/decorations.rs).
@@ -276,7 +280,7 @@ fn main() -> eframe::Result {
         single_instance::Claim::Alone => None,
     };
     let choice = renderer_choice(std::env::var("PDFCRAFT_RENDERER").ok().as_deref());
-    let launch = Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged };
+    let launch = Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged, window_at, no_reopen };
     // Finder, Open With and the Dock deliver files as Apple events, not arguments; catch the one
     // that launched us as well as later ones. Lives until the event loop returns.
     #[cfg(target_os = "macos")]
@@ -397,6 +401,10 @@ struct Launch {
     /// The window buttons the app draws, when the desktop leaves the frame to it.
     window_controls: Option<pdfcraft_ui_egui::window_controls::Layout>,
     two_paged: bool,
+    /// `--window-at`: where the window's top-left corner goes.
+    window_at: Option<(f32, f32)>,
+    /// `--no-reopen`: last session's files stay closed.
+    no_reopen: bool,
 }
 
 /// Whether the window is a native Wayland one (not X11 or XWayland).
@@ -459,7 +467,7 @@ fn app_creator<'a>(
     instance: Option<&'a single_instance::Server>,
     #[cfg(target_os = "macos")] apple_events: &'a apple_events::AppleEvents,
 ) -> eframe::AppCreator<'a> {
-    let Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged } = launch;
+    let Launch { files, options, control_file, create_images, combine, integrated, window_controls, two_paged, window_at, no_reopen } = launch;
     Box::new(move |cc| {
         started.set(true);
         let mut app = PdfCraftApp::new();
@@ -475,6 +483,16 @@ fn app_creator<'a>(
         app.window_state = pdfcraft_ui_egui::window_state::WindowState::started_with(cc.storage);
         app.integrated_titlebar = integrated;
         app.window_controls = window_controls;
+        // A tab dragged out of the window opens in a new one (`open_in_new_window`).
+        app.new_window = Some(Box::new(open_in_new_window));
+        if no_reopen {
+            app.last_session = Default::default();
+        }
+        // After eframe has put the window where it was last time (sent now, applied after the
+        // first frame).
+        if let Some((x, y)) = window_at {
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+        }
         app.system_text_scale = text_scale::system();
         // Windows' Animation effects setting, which Preferences ▸ Animation effects follows unless
         // it is set to On or Off.
@@ -554,6 +572,28 @@ fn app_creator<'a>(
         }
         Ok(Box::new(app))
     })
+}
+
+/// Start a PdfCraft window of its own on a tab's file, at its page, with its tab strip under the
+/// point where the tab was let go.
+fn open_in_new_window(tab: &pdfcraft_ui_egui::DetachedTab) -> Result<(), String> {
+    // From the window's top-left corner to a point on its first tab (below the title bar on macOS).
+    const GRIP: egui::Vec2 = egui::vec2(120.0, if cfg!(target_os = "macos") { 47.0 } else { 19.0 });
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Absolute, so a file name starting with '-' is never read as an option.
+    let path = std::path::absolute(&tab.path).map_err(|e| e.to_string())?;
+    let mut command = std::process::Command::new(exe);
+    command.args(["--new-window", "--no-reopen", "--page", &tab.page.to_string()]);
+    if let Some(at) = tab.at {
+        let corner = at - GRIP;
+        command.arg("--window-at").arg(format!("{},{}", corner.x.round(), corner.y.max(0.0).round()));
+    }
+    let mut child = command.arg(path).spawn().map_err(|e| e.to_string())?;
+    // Wait for it on a thread of its own, so it doesn't linger as a zombie once it exits.
+    let _ = std::thread::Builder::new().name("pdfcraft-window".into()).spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Tell the user when wgpu draws on the processor (WARP on Windows, llvmpipe on Linux) rather than

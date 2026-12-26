@@ -598,6 +598,9 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
         });
         ui.end_row();
     };
+    // Location ▸ the folder: clicking it shows the file in Finder (File Explorer, the file manager).
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut reveal: Option<String> = None;
     egui::ScrollArea::vertical().max_height(460.0).auto_shrink([false, true]).show(ui, |ui| {
         if tab == PropsTab::SpaceAudit {
             ui.add_space(4.0);
@@ -607,6 +610,20 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
         egui::Grid::new("props").num_columns(2).spacing([18.0, 8.0]).min_col_width(140.0).show(ui, |ui| match tab {
             PropsTab::Description => {
                 path_row(ui, "File", doc.name.clone());
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(path) = doc.path.as_deref() {
+                    let folder = std::path::Path::new(path).parent().map(|d| d.display().to_string()).unwrap_or_default();
+                    ui.label(egui::RichText::new(tl!("Location")).color(t.text_muted));
+                    ui.scope(|ui| {
+                        ui.set_max_width(420.0);
+                        ui.add_space(inset);
+                        let hint = if cfg!(target_os = "macos") { tl!("Reveal in Finder") } else { tl!("Reveal in File Explorer") };
+                        if ui.add(egui::Link::new(egui::RichText::new(folder).font(theme::regular(13.0)))).on_hover_text(hint).clicked() {
+                            reveal = Some(path.to_owned());
+                        }
+                    });
+                    ui.end_row();
+                }
                 match app.props_draft.as_mut() {
                     Some((_, draft)) if editable_info => {
                         for (k, v) in INFO_KEYS.iter().zip(draft.iter_mut()) {
@@ -974,6 +991,10 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
             PropsTab::SpaceAudit => {}
         });
     });
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(path) = reveal {
+        app.reveal_path(std::path::Path::new(&path));
+    }
     true
 }
 

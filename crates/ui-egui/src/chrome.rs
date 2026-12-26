@@ -401,6 +401,10 @@ fn tab_menu(app: &PdfCraftApp, ui: &mut egui::Ui, index: usize, action: &mut Opt
         *action = Some(Action::Split { tab, down: true });
         ui.close();
     }
+    if app.new_window.is_some() && ui.button(tl!("Move to New Window")).clicked() {
+        *action = Some(Action::NewWindow(tab));
+        ui.close();
+    }
     ui.separator();
     let reveal = cfg!(not(target_arch = "wasm32")) && app.session.get(id).is_some_and(|d| d.path.is_some());
     let label = if cfg!(target_os = "macos") { tl!("Reveal in Finder") } else { tl!("Reveal in File Explorer") };
@@ -431,6 +435,14 @@ fn tab_drag(
 ) -> Option<f32> {
     let (from, released) = dragged?;
     let pos = ui.ctx().pointer_latest_pos()?;
+    // Dragged out of the window: let go there, the tab opens in a new window under the pointer.
+    if app.new_window.is_some() && !ui.ctx().content_rect().contains(pos) {
+        if released && !busy {
+            let at = ui.ctx().input(|i| i.viewport().inner_rect).map(|r| r.min + pos.to_vec2());
+            app.move_tab_to_new_window(from, at);
+        }
+        return None;
+    }
     match app.drop_target(pos, place) {
         TabDrop::Strip => {
             let x = pos.x;

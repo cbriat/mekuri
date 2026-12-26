@@ -205,6 +205,7 @@ impl PdfCraftApp {
             unsaved_flag: Default::default(),
             os_events: None,
             host_save: None,
+            new_window: None,
             host_dirty: None,
             close_request: None,
             save_prompt_button: Default::default(),

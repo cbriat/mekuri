@@ -7,6 +7,26 @@ impl PdfCraftApp {
         self.window_controls.is_some() && !self.system_title_bar
     }
 
+    /// Open tab `index` in a new window ([`crate::NewWindowFn`]) and close it here. The new
+    /// window opens the file, so a tab without one, or with changes not saved, stays and says so.
+    pub fn move_tab_to_new_window(&mut self, index: usize, at: Option<egui::Pos2>) {
+        let Some(view) = self.views.get(index) else { return };
+        let Some(path) = self.session.get(view.id).and_then(|d| d.path.clone()) else {
+            self.notify_tr("Save the document before moving it to a new window.");
+            return;
+        };
+        if self.has_unsaved_work(index) {
+            self.notify_tr("Save your changes before moving the tab to a new window.");
+            return;
+        }
+        let tab = crate::DetachedTab { path, page: view.current + 1, at };
+        let Some(open) = &self.new_window else { return };
+        match open(&tab) {
+            Ok(()) => self.request_close_tab(index),
+            Err(e) => self.notify_error(e),
+        }
+    }
+
     /// Follow Use system title bar at once: the window starts without winit's frame wherever the
     /// app may draw its own, and gets it back (or loses it again) when the preference changes.
     pub(super) fn sync_window_frame(&mut self, ctx: &egui::Context) {

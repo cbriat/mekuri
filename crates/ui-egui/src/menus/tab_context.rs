@@ -8,6 +8,8 @@ pub(crate) enum Action {
     Reopen,
     Reveal(DocId),
     Rename(DocId),
+    /// Open the tab in a new window and close it here, by its view key.
+    NewWindow(u64),
     /// Split right (or down) with a tab, by its view key.
     Split {
         tab: u64,
@@ -88,6 +90,11 @@ impl crate::PdfCraftApp {
                 let _ = id;
             }
             Action::Rename(id) => self.start_rename(id),
+            Action::NewWindow(tab) => {
+                if let Some(i) = self.tab_with_key(tab) {
+                    self.move_tab_to_new_window(i, None);
+                }
+            }
         }
     }
 }

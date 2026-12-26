@@ -10,6 +10,11 @@ pub(super) struct Arguments {
     /// `--combine`: the files go to the Combine files tab.
     pub combine: bool,
     pub new_window: bool,
+    /// `--window-at X,Y`: the window's top-left corner on screen, in points (a tab dragged out
+    /// of another window opens where it was let go).
+    pub window_at: Option<(f32, f32)>,
+    /// `--no-reopen`: last session's files stay closed, whatever the preference says.
+    pub no_reopen: bool,
     pub two_paged: bool,
     pub version: bool,
     pub help: bool,
@@ -17,7 +22,14 @@ pub(super) struct Arguments {
 
 impl Arguments {
     pub fn may_hand_off(&self) -> bool {
-        !self.new_window && !self.files.is_empty() && self.options.is_empty() && self.control_file.is_none() && !self.create_images && !self.two_paged
+        !self.new_window
+            && self.window_at.is_none()
+            && !self.no_reopen
+            && !self.files.is_empty()
+            && self.options.is_empty()
+            && self.control_file.is_none()
+            && !self.create_images
+            && !self.two_paged
     }
 
     pub fn parse(args: impl IntoIterator<Item = String>) -> Self {
@@ -39,6 +51,14 @@ impl Arguments {
                 // files tab, of the running PdfCraft when there is one.
                 "--combine" => parsed.combine = true,
                 "--new-window" => parsed.new_window = true,
+                "--no-reopen" => parsed.no_reopen = true,
+                "--window-at" => {
+                    let value = args.next().unwrap_or_default();
+                    parsed.window_at = parse_point(&value);
+                    if parsed.window_at.is_none() {
+                        log::warn!("--window-at {value}: use X,Y");
+                    }
+                }
                 "--two-paged" => parsed.two_paged = true,
                 flag if flag.starts_with("--two-paged=") => {
                     // It has no value: do not consume the following filename on malformed use.
@@ -53,6 +73,13 @@ impl Arguments {
         }
         parsed
     }
+}
+
+/// `X,Y` as two finite numbers.
+fn parse_point(value: &str) -> Option<(f32, f32)> {
+    let (x, y) = value.split_once(',')?;
+    let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
 }
 
 pub(super) fn open_files(app: &mut PdfCraftApp, files: &[String], two_paged: bool) {
@@ -72,6 +99,19 @@ mod tests {
 
     fn parse(args: &[&str]) -> Arguments {
         Arguments::parse(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn a_detached_tab_launch_keeps_its_window_and_file() {
+        let parsed = parse(&["--new-window", "--no-reopen", "--window-at", "120,-8.5", "--page", "3", "/a/b.pdf"]);
+        assert_eq!(parsed.window_at, Some((120.0, -8.5)));
+        assert!(parsed.no_reopen && !parsed.may_hand_off());
+        assert_eq!(parsed.files, ["/a/b.pdf"]);
+        assert_eq!(parsed.options, [("page".to_string(), "3".to_string())]);
+        // A malformed point is dropped without taking the file after it.
+        let bad = parse(&["--window-at", "nowhere", "/a/b.pdf"]);
+        assert!(bad.window_at.is_none());
+        assert_eq!(bad.files, ["/a/b.pdf"]);
     }
 
     #[test]
