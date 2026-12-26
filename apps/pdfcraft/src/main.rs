@@ -289,6 +289,9 @@ fn main() -> eframe::Result {
     // Set once the app is created, which is after the renderer has started.
     let started = Rc::new(Cell::new(false));
     let first = if choice == RendererChoice::Gl { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
+    // Before any window opens: the slides window of the presenter screen must not become a tab.
+    #[cfg(target_os = "macos")]
+    no_automatic_window_tabs();
     let result = eframe::run_native(
         "PdfCraft",
         native_options(launch.integrated, launch.window_controls.is_some(), first),
@@ -1023,4 +1026,16 @@ fn displays() -> Vec<egui::Rect> {
             egui::Rect::from_min_size(egui::pos2(b.origin.x as f32, b.origin.y as f32), egui::vec2(b.size.width as f32, b.size.height as f32))
         })
         .collect()
+}
+
+/// No automatic window tabs: with "Prefer tabs when opening documents" (System Settings ▸ Desktop &
+/// Dock) set to "Always", or to "In Full Screen" as it is by default, AppKit attached the presenter
+/// screen's slides window to the app's window as a tab, and taking the slides full screen to the
+/// projector took the console with them. Each PdfCraft window is a process of its own, so no
+/// tabs PdfCraft makes itself are lost. Called on the main thread, before any window opens.
+#[cfg(target_os = "macos")]
+fn no_automatic_window_tabs() {
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        objc2_app_kit::NSWindow::setAllowsAutomaticWindowTabbing(false, mtm);
+    }
 }
