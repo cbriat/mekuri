@@ -524,6 +524,29 @@ fn app_creator<'a>(
             app.displays = Some(Box::new(displays));
             app.app_icon_hook = Some(Box::new(show_app_icon));
         }
+        // Elsewhere the monitors come from winit, and the chosen icon is the window's.
+        #[cfg(not(target_os = "macos"))]
+        if let Some(window) = cc.winit_window().cloned() {
+            app.displays = Some(Box::new(move || {
+                window
+                    .available_monitors()
+                    .map(|m| {
+                        // Each monitor in its own points, as egui places the window on it.
+                        let scale = m.scale_factor().max(0.1) as f32;
+                        let (p, s) = (m.position(), m.size());
+                        egui::Rect::from_min_size(
+                            egui::pos2(p.x as f32 / scale, p.y as f32 / scale),
+                            egui::vec2(s.width as f32 / scale, s.height as f32 / scale),
+                        )
+                    })
+                    .collect()
+            }));
+            let ctx = cc.egui_ctx.clone();
+            app.app_icon_hook = Some(Box::new(move |icon, _| match eframe::icon_data::from_png_bytes(icon.preview_png()) {
+                Ok(data) => ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(data)))),
+                Err(e) => log::warn!("app icon {}: {e}", icon.id()),
+            }));
+        }
         if no_reopen {
             app.last_session = Default::default();
         }

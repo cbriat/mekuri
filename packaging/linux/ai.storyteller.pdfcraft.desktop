@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=PdfCraft
-GenericName=PDF Editor
-Comment=Read, organize, combine, split and secure PDFs
-Exec=pdfcraft %U
-TryExec=pdfcraft
-Icon=ai.storyteller.pdfcraft
+Name=Mekuri
+GenericName=PDF and Ebook Reader
+Comment=Read PDF, EPUB, MOBI and DjVu. Present with speaker notes.
+Exec=mekuri %U
+TryExec=mekuri
+Icon=io.github.cbriat.mekuri
 Terminal=false
 StartupNotify=true
 StartupWMClass=io.github.cbriat.mekuri
 Categories=Office;Viewer;
-Keywords=pdf;viewer;editor;annotate;sign;forms;merge;split;
-MimeType=application/pdf;
+Keywords=pdf;epub;mobi;azw3;djvu;ebook;viewer;editor;presentation;
+MimeType=application/pdf;application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;image/vnd.djvu;

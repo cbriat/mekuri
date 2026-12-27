@@ -80,6 +80,19 @@ Mekuri reads ebooks and DjVu but does not edit them, so the editing tools are of
   <img src="assets/app-icon/mekuri/page-128.png" width="72" alt="Page">
 </p>
 
+## Linux and Windows
+
+The same app builds for Linux (x86-64) and Windows (x86-64) on GitHub Actions: **Actions ▸ Build Linux
+and Windows ▸ Run workflow**, or push a `v*` tag, which also attaches the files to that release.
+
+- **Linux:** `mekuri-VERSION-linux-x86_64.tar.gz`. Unpack it and run `bin/mekuri`, or run `install.sh`
+  to put it in `~/.local` with a menu entry.
+- **Windows:** `Mekuri-VERSION-windows-x86_64.zip`. Unzip it anywhere and run `Mekuri.exe`. It isn't
+  signed, so Windows asks before the first start (More info ▸ Run anyway).
+
+What differs from macOS: the icon you choose is the window's icon (there is no Dock or Finder), and on
+Windows a tab dragged out of a window always opens a window of its own.
+
 ## Build and run
 
 Building needs Rust 1.95 or later.

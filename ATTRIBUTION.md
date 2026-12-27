@@ -4,7 +4,7 @@
 
 Every asset PdfCraft includes, bundles or uses to build its published material, with its author, source and licence. The policy is in [AGENTS.md](AGENTS.md) §1. The machine-readable list, with the SHA-256 of every asset, is [ATTRIBUTION.toml](ATTRIBUTION.toml). Licence texts are kept beside the assets and summarised in [NOTICE](NOTICE).
 
-## In this repository (254)
+## In this repository (255)
 
 | Asset | Title | Author | Licence | Source | Used for |
 |---|---|---|---|---|---|
@@ -262,6 +262,7 @@ Every asset PdfCraft includes, bundles or uses to build its published material, 
 | `assets/app-icon/mekuri-1024.png` | Mekuri app icon (default), 1024 px on Apple's icon grid | Mekuri contributors | MIT OR Apache-2.0 | Contributor-original, drawn as SVG for Mekuri in 2026 (assets/app-icon/README.md); the lettering is glyph outlines of Yuji Syuku (め) and Shippori Mincho ExtraBold (めくり), SIL Open Font License 1.1 fonts from github.com/google/fonts, used as artwork | Runtime window/Dock icon on macOS (apps/pdfcraft/src/main.rs) |
 | `assets/app-icon/mekuri-256.png` | Mekuri app icon (default), 256 px tile | Mekuri contributors | MIT OR Apache-2.0 | Contributor-original, drawn as SVG for Mekuri in 2026 (assets/app-icon/README.md); the lettering is glyph outlines of Yuji Syuku (め) and Shippori Mincho ExtraBold (めくり), SIL Open Font License 1.1 fonts from github.com/google/fonts, used as artwork | Runtime window icon on Windows and Linux (apps/pdfcraft/src/main.rs) and the About dialog (crates/ui-egui/src/widgets.rs) |
 | `assets/app-icon/mekuri.icns` | Mekuri app icon (default), macOS icon set | Mekuri contributors | MIT OR Apache-2.0 | Contributor-original, drawn as SVG for Mekuri in 2026 (assets/app-icon/README.md); the lettering is glyph outlines of Yuji Syuku (め) and Shippori Mincho ExtraBold (めくり), SIL Open Font License 1.1 fonts from github.com/google/fonts, used as artwork | Mekuri.app's bundle icon (packaging/macos/package.sh) |
+| `assets/app-icon/mekuri.ico` | Mekuri app icon (default, brush design), Windows icon | Mekuri contributors | MIT OR Apache-2.0 | Contributor-original, drawn as SVG for Mekuri in 2026 (assets/app-icon/README.md); the lettering is glyph outlines of Yuji Syuku (め) and Shippori Mincho ExtraBold (めくり), SIL Open Font License 1.1 fonts from github.com/google/fonts, used as artwork | Mekuri.exe's icon on Windows (apps/pdfcraft/build.rs) |
 
 ## Compiled in through dependencies (24)
 
