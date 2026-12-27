@@ -243,3 +243,18 @@ fn chinese_and_japanese_lines_break_between_letters_but_not_before_closing_marks
     let joined: String = lines.iter().map(|(_, _, t)| t.as_str()).collect();
     assert_eq!(joined, sentence.repeat(12), "every letter is drawn once, in order");
 }
+
+#[test]
+fn chinese_japanese_and_korean_books_are_drawn_in_their_own_letters_with_craft_fonts() {
+    if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+        eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
+        return;
+    }
+    for (language, text) in [("ja", "吾輩は猫である。名前はまだ無い。"), ("zh-Hans", "我们的书在这里，大家都来读。"), ("ko", "우리는 책을 읽습니다.")] {
+        let pdf = ebook_to_pdf(&one_page_book(language, "", &format!("<p>{text}</p>"), vec![]), &Settings::default()).unwrap();
+        let read: String = page_text(&pdf, 0).split_whitespace().collect();
+        let wanted: String = text.split_whitespace().collect();
+        assert!(read.contains(&wanted), "{language}: {read}");
+        assert!(!read.contains('?'), "{language}: no letter is left undrawn: {read}");
+    }
+}
