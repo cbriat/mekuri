@@ -161,6 +161,19 @@ View ▸ Presenter screen (⇧⌘L / Ctrl+Shift+L) shows the slides full screen 
 
 Speaker notes are kept beside the PDF in plain text, `talk.pdf` → `talk.notes.md`: a `## Page N` heading (N from 1) starts a page's notes. A page without notes shows those of the page before it with the same label, so a LaTeX Beamer slide's steps share its notes. The file is written a second after typing stops and read again when an editor changes it. Pages twice as wide as a slide (Beamer's `show notes on second screen=right`) show their left half to the audience and their right half in the console; the console's Notes on the page menu picks the half, or none.
 
+## EPUB books
+
+`crates/ebook` lays an EPUB out into 5.5 × 8.5 in pages in memory (a PDF that is never saved): the
+package through `craft-epub`, each page's XHTML through `craft-html`'s importer into the flow model
+after `prepare.rs` inlines linked stylesheets, makes `id`s into link targets, turns SVG covers into
+pictures and drops what reading systems hide (page lists, landmarks, `hidden`). `layout.rs` sets it in
+the standard Times and Courier faces (Inter for letters WinAnsiEncoding lacks), `pdf.rs` writes links
+and the outline. The engine lays EPUB bytes out wherever a document opens (`prepare_open`) and keeps
+the book in `Document::book`; the document is read-only like DjVu. View ▸ Book text size
+(`view.book_text_*`, `set_option book_text_size`) lays open books out again; the size is saved with
+the preferences. To look at a layout: `cargo run --release -p pdfcraft-ebook --example epub_pages --
+book.epub out-dir 11 1 2 3` writes the PDF and those pages as PNG.
+
 ## DjVu documents
 
 DjVu files (`.djvu`, `.djv`) open for reading as they are, never converted: `crates/render/src/djvu.rs` reads them with djvu-rs (safe Rust, written from the public DjVu v3 specification). `inspect` gives their pages (a page's size in points is its scan's size at its resolution), bookmarks and title; the render workers draw pages and tiles at any scale and read the text layer, and the pages' links (map areas with an address) are followed like a PDF's, so zoom, thumbnails, search, text selection and the presenter screen work as for a PDF. It prints as pictures of its pages (300 dpi, or the Print as image resolution). The document has no editing structure, so it is read-only, has nothing to save (Save As says so) and closes without a question. With one in front, the tools that would change it are off: the All tools entries but Create a PDF and Combine files, the Edit and E-Sign tabs, the toolbar's comment, Fill & Sign and Edit text buttons; a tool in hand is put down for Select. An indirect DjVu (an index file and a file per page) is bundled with its pages from beside the index as it opens. Not yet: exporting, and the other tools that rebuild a PDF (they refuse a DjVu document or find no PDF in it).

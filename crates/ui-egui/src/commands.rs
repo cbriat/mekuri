@@ -345,6 +345,9 @@ impl PdfCraftApp {
                 }
             }
             "view.presenter" => self.toggle_presenter(),
+            "view.book_text_larger" => self.set_book_text_size(self.session.book_text_size() + 1.0),
+            "view.book_text_smaller" => self.set_book_text_size(self.session.book_text_size() - 1.0),
+            "view.book_text_default" => self.set_book_text_size(pdfcraft_engine::DEFAULT_BOOK_TEXT_SIZE),
             // The presenter screen shows the slides full screen already.
             "view.full_screen" if self.presenter.is_some() => {}
             "view.full_screen" => {

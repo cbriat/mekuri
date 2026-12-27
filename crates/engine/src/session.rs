@@ -19,6 +19,7 @@ use crate::{
     xfa_sync_datasets,
 };
 
+mod books;
 mod editing;
 mod files;
 mod save;
@@ -51,4 +52,6 @@ pub struct Session {
     /// What the XFA scripts' time limits are multiplied by (`None`: 1); see
     /// [`Session::with_xfa_time_scale`].
     pub(crate) xfa_time_scale: Option<u32>,
+    /// The text size ebooks are laid out at (`None`: [`pdfcraft_ebook::DEFAULT_TEXT_SIZE`]).
+    pub(crate) book_text_size: Option<f64>,
 }

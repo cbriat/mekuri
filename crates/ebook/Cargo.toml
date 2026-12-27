@@ -1,0 +1,26 @@
+[package]
+name = "pdfcraft-ebook"
+description = "Ebooks read as they are: an EPUB's reflowable text, pictures, notes and table of contents laid out into book pages in memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pdfcraft-cos = { workspace = true }
+pdfcraft-fonts = { workspace = true }
+pdfcraft-create = { workspace = true }
+# The EPUB package, its pages' HTML read into the flow model, at one craft-libs revision so the
+# model's types (and craft-wordmodel's `Align`) are the ones the importer makes.
+craft-epub = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-html = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3", features = ["flow"] }
+craft-flow = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+pdfcraft-render = { workspace = true }
+# The example writes rendered pages as PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -215,15 +215,16 @@ impl PdfCraftApp {
 }
 
 /// Why a tool is off for the document in front.
-pub(crate) const READING_ONLY: &str = "DjVu documents open for reading only: the tools that change a document are off.";
+pub(crate) const READING_ONLY: &str = "DjVu documents and EPUB books open for reading only: the tools that change a document are off.";
 
-/// The tools that work with a DjVu document in front: those that make new documents from files.
+/// The tools that work with a DjVu document or an ebook in front: those that make new documents
+/// from files.
 const READING_TOOLS: &[&str] = &["create", "combine"];
 
 impl PdfCraftApp {
-    /// Whether the document in front is a DjVu document, which is read, not edited.
+    /// Whether the document in front is a DjVu document or an ebook, which are read, not edited.
     pub fn reading_only(&self) -> bool {
-        self.active_ids().and_then(|(_, id)| self.session.get(id)).is_some_and(pdfcraft_engine::Document::is_djvu)
+        self.active_ids().and_then(|(_, id)| self.session.get(id)).is_some_and(pdfcraft_engine::Document::reads_only)
     }
 
     /// Whether the tool `id` (All tools) can be used on the document in front.

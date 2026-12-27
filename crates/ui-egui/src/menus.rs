@@ -176,6 +176,7 @@ const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.d
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
 const MODES: &[&str] = &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
+const BOOK_TEXT: &[&str] = &["view.book_text_larger", "view.book_text_smaller", "view.book_text_default"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
@@ -362,6 +363,7 @@ impl PdfCraftApp {
         view.extend(list(PANE_COMMANDS, &mut used));
         view.push(Node::Separator);
         view.extend(list(MODES, &mut used));
+        view.push(Node::submenu(tl!("Book text size"), list(BOOK_TEXT, &mut used)));
         view.push(Node::submenu(tl!("Display theme"), list(THEMES, &mut used)));
         view.push(Node::Separator);
         view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used, mac)));

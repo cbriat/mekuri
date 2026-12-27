@@ -62,6 +62,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("sign", Class::Layer(4)),
     ("ocr", Class::Layer(4)),
     ("create", Class::Layer(4)),
+    ("ebook", Class::Layer(4)),
     ("export", Class::Layer(4)),
     ("optimize", Class::Layer(4)),
     ("preflight", Class::Layer(4)),
@@ -105,6 +106,8 @@ pub const SIDEWAYS: &[(&str, &str)] = &[
     ("prepress", "preflight"),
     ("export", "ocr"),
     ("sign", "security"),
+    // An ebook's pictures are embedded as Create embeds an image file's.
+    ("ebook", "create"),
     ("ui-egui", "ui-common"),
     ("ui-egui", "platform"),
     ("automation", "platform"),

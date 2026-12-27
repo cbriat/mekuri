@@ -14,6 +14,15 @@ use crate::{
 #[cfg(test)]
 use crate::{record_link_scan, record_marker_scan};
 
+/// The ebook a document's pages were laid out from.
+#[derive(Debug)]
+pub struct Book {
+    /// The file as it is (an EPUB).
+    pub original: Arc<Vec<u8>>,
+    /// The body text size it was laid out at, points.
+    pub text_size: f64,
+}
+
 pub struct Document {
     pub id: DocId,
     pub name: String,
@@ -37,6 +46,9 @@ pub struct Document {
     pub(crate) snapshot_generation: u64,
     /// Why the document cannot be edited (e.g. encryption), if so.
     pub read_only_reason: Option<String>,
+    /// The ebook these pages were laid out from, when the file is one (an EPUB): `bytes` are the
+    /// pages, made in memory, and the file stays the book.
+    pub book: Option<Arc<Book>>,
     /// Interactive form fields of the current state (empty without a form).
     pub form: Arc<Vec<pdfcraft_forms::Field>>,
     pub(crate) marker_scan: OnceLock<pdfcraft_edit::MarkerScan>,
@@ -483,12 +495,23 @@ impl Document {
         self.editor.as_ref().map(|e| pdfcraft_organize::initial_view(&e.cos)).unwrap_or_default()
     }
 
-    /// Signed: at least one signature field holds a signature.
     /// Whether this is a DjVu document, read as it is: it has pages to read and nothing to save.
     pub fn is_djvu(&self) -> bool {
         pdfcraft_render::is_djvu(&self.bytes)
     }
 
+    /// Whether this is an ebook laid out for reading ([`Book`]): nothing to save either.
+    pub fn is_book(&self) -> bool {
+        self.book.is_some()
+    }
+
+    /// Whether this document is opened for reading only, by what it is (DjVu, an ebook) rather
+    /// than by permissions: the tools that change a document are off.
+    pub fn reads_only(&self) -> bool {
+        self.is_book() || self.is_djvu()
+    }
+
+    /// Signed: at least one signature field holds a signature.
     pub fn is_signed(&self) -> bool {
         self.signatures.iter().any(|s| s.signed)
     }

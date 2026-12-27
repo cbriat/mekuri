@@ -108,6 +108,8 @@ skrifa = "0.44"
 proptest = { workspace = true }
 # Makes the DjVu documents the open tests read (tests/it/djvu.rs), with the reader the app converts them with.
 djvu-rs = { version = "0.46", default-features = false, features = ["std"] }
+# Makes the EPUB books the reading tests open (tests/it/epub.rs).
+craft-epub = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
 
 [build-dependencies]
 serde_json = { workspace = true }

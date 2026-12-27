@@ -7,6 +7,7 @@ use super::state::{
 use super::state::{OpenOutcome, OpenRequest, PendingRemoteLink};
 use super::*;
 
+mod books;
 mod clipboard;
 mod commands;
 mod control;

@@ -47,6 +47,13 @@ impl PdfCraftApp {
             ("show_page_edge_shadows", _) => {
                 self.show_page_edge_shadows = value.parse::<bool>().map_err(|_| "show_page_edge_shadows must be true or false")?;
             }
+            ("book_text_size", _) => {
+                let size: f64 = value.parse().map_err(|_| "book_text_size must be a number of points, 7–24")?;
+                if !(pdfcraft_engine::BOOK_TEXT_SIZES).contains(&size) {
+                    return Err("book_text_size must be a number of points, 7–24".into());
+                }
+                self.set_book_text_size(size);
+            }
             ("app_icon", _) => {
                 let icon = crate::app_icon::AppIcon::from_id(value).ok_or("app_icon must be brush, seal, stand, calendar, wordmark or page")?;
                 self.set_app_icon(icon);

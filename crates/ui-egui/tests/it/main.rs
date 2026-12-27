@@ -44,6 +44,7 @@ mod document_links;
 mod download_mime;
 mod editing;
 mod editor_taps;
+mod epub;
 mod export;
 mod field_triggers;
 mod fill_sign;

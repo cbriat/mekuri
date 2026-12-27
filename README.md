@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/app-icon/mekuri.svg" width="128" height="128" alt="Mekuri icon: a cream page with its corner turned, showing a vermilion page beneath, on indigo">
+  <img src="assets/app-icon/mekuri-256.png" width="160" height="160" alt="Mekuri icon: a cream brush-written め, the hiragana me, on indigo, with a small vermilion seal reading めくり">
 </p>
 
 <h1 align="center">Mekuri</h1>
 
 <p align="center">
-  <b>Read PDF and DjVu. Present with speaker notes.</b><br>
+  <b>Read PDF, EPUB and DjVu. Present with speaker notes.</b><br>
   A native PDF reader and editor for macOS, written in Rust. No account, no telemetry, no cloud.
 </p>
 
@@ -36,11 +36,21 @@ one `## Page N` section per slide, so you can also write them in any text editor
 made with notes on the second screen (`show notes on second screen`) work as they are: the audience
 sees only the slide half. No update notice or other prompt appears over a talk.
 
-## Read DjVu as well as PDF
+## Read EPUB and DjVu as well as PDF
 
-DjVu books and scans open as they are, with no conversion: single-file and multi-file (indirect)
-documents, the outline, clickable links, and the text layer for search, selection and copying. Mekuri
-reads DjVu but does not edit it, so the editing tools are off for DjVu documents. Printing works.
+**EPUB books** open with File ▸ Open, from Finder, or by dropping them on the window. An EPUB has no
+pages of its own, so Mekuri lays the book out into paperback-sized pages in memory as it opens: its
+text with the book's own styles (italics, headings, indents, small type), pictures, lists and tables;
+each chapter on a new page; notes and the table of contents as links; the book's contents in the
+Bookmarks panel. Search, selection and copying, the presenter screen and printing work as for a PDF.
+**View ▸ Book text size** lays the book out again larger or smaller, keeping your place. Nothing is
+written to disk: the file stays the EPUB, read-only. Books protected by DRM can only be opened by their
+shop's app, and Mekuri says so.
+
+**DjVu books and scans** open as they are, with no conversion: single-file and multi-file (indirect)
+documents, the outline, clickable links, and the text layer for search, selection and copying.
+
+Mekuri reads EPUB and DjVu but does not edit them, so the editing tools are off for them.
 
 ## Everything else a PDF app should do
 
@@ -59,6 +69,15 @@ reads DjVu but does not edit it, so the editing tools are off for DjVu documents
 - **Automate:** a command-line tool and an MCP server expose the same tools to scripts and AI agents.
 - **Your icon:** Preferences ▸ Appearance ▸ App icon offers six designs of め (brush, seal, rakugo stand,
   day calendar, name, page); the Dock and Finder show the one you choose.
+
+<p align="center">
+  <img src="assets/app-icon/mekuri/brush-128.png" width="72" alt="Brush">
+  <img src="assets/app-icon/mekuri/seal-128.png" width="72" alt="Seal">
+  <img src="assets/app-icon/mekuri/stand-128.png" width="72" alt="Rakugo stand">
+  <img src="assets/app-icon/mekuri/calendar-128.png" width="72" alt="Day calendar">
+  <img src="assets/app-icon/mekuri/wordmark-128.png" width="72" alt="Name">
+  <img src="assets/app-icon/mekuri/page-128.png" width="72" alt="Page">
+</p>
 
 ## Build and run
 

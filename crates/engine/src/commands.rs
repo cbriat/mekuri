@@ -55,6 +55,8 @@ pub enum Needs {
     /// A document is open in two-page view. The engine has no views, so it checks the
     /// document and the frontend checks the view.
     TwoPageView,
+    /// The open document is an ebook laid out for reading.
+    Book,
 }
 
 /// A keyboard shortcut. `command` is ⌘ on macOS and Ctrl elsewhere.
@@ -242,6 +244,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("edit.snapshot", "Take a snapshot", EDIT, None, Copying, "camera"),
     c("view.full_screen", "Full screen mode", VIEW, Some(Shortcut::cmd("L")), Document, "maximize"),
     c("view.presenter", "Presenter screen", VIEW, Some(Shortcut::cmd_shift("L")), Document, "presentation"),
+    // An ebook's text, laid out again larger or smaller (View ▸ Book text size).
+    c("view.book_text_larger", "Larger book text", VIEW, None, Book, "zoom-in"),
+    c("view.book_text_smaller", "Smaller book text", VIEW, None, Book, "zoom-out"),
+    c("view.book_text_default", "Default book text size", VIEW, None, Book, "type"),
     c("view.read_mode", "Read mode", VIEW, Some(Shortcut { command: true, shift: false, mac_ctrl: true, key: "H" }), Document, "book-open"),
     // Split view (Acrobat's Window ▸ Split): the current document in two panes, or back to one;
     // a tab's right-click menu also splits right or down with any tab.
@@ -464,6 +470,7 @@ pub fn is_enabled(spec: &CommandSpec, session: &Session, active: Option<DocId>) 
     match spec.needs {
         Nothing => true,
         Document | TwoPageView => doc.is_some(),
+        Book => doc.is_some_and(|d| d.is_book()),
         Assembly => doc.is_some_and(|d| d.allows_assembly()),
         PageExtraction => doc.is_some_and(|d| d.allows_page_extraction()),
         Modification => doc.is_some_and(|d| d.allows_modification()),

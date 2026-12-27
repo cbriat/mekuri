@@ -45,7 +45,7 @@ fn combinable(ext: &str) -> bool {
 /// can't be read.
 pub(super) fn takes(name: &str, bytes: &[u8]) -> bool {
     match pdfcraft_engine::source_kind(name, bytes) {
-        Some(pdfcraft_engine::SourceKind::Office | pdfcraft_engine::SourceKind::Djvu) => false,
+        Some(pdfcraft_engine::SourceKind::Office | pdfcraft_engine::SourceKind::Djvu | pdfcraft_engine::SourceKind::Ebook) => false,
         Some(_) => true,
         None => name.to_ascii_lowercase().ends_with(".pdf"),
     }

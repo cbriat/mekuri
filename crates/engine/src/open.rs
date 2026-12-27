@@ -21,6 +21,8 @@ pub struct OpenContext {
     highlight: bool,
     captions: Arc<StatusCaptions>,
     xfa_time_scale: u32,
+    /// The text size ebooks are laid out at, points.
+    book_text_size: f64,
 }
 
 /// A fully prepared document that has not yet been registered in a session.
@@ -72,6 +74,7 @@ impl Session {
             highlight: self.field_highlight,
             captions: self.captions.clone(),
             xfa_time_scale: self.xfa_time_scale.unwrap_or(1),
+            book_text_size: self.book_text_size(),
         }
     }
 
@@ -120,6 +123,18 @@ impl Session {
         bytes: Arc<Vec<u8>>,
         password: Option<&str>,
     ) -> Result<PreparedDocument, OpenError> {
+        // An ebook has no pages of its own: it is laid out into them here, and stays the book.
+        let epub_named = bytes.starts_with(b"PK\x03\x04") && name.to_ascii_lowercase().ends_with(".epub");
+        if pdfcraft_ebook::is_epub(&bytes) || epub_named {
+            let settings = pdfcraft_ebook::Settings { text_size: context.book_text_size };
+            let pages = pdfcraft_ebook::epub_to_pdf(&bytes, &settings).map_err(|e| OpenError::Invalid(e.to_string()))?;
+            let mut prepared = Self::prepare_open_unguarded(context, name, path, Arc::new(pages), None)?;
+            let doc = &mut prepared.document;
+            doc.book = Some(Arc::new(crate::document::Book { original: bytes, text_size: settings.text_size }));
+            doc.editor = None;
+            doc.read_only_reason = Some("EPUB books open for reading only".into());
+            return Ok(prepared);
+        }
         let cos = std::panic::catch_unwind(|| pdfcraft_cos::Document::open_with_password(bytes.clone(), password));
         // The renderer authenticates on its own. It cannot use the owner password of R2–R4
         // files, so give it the user password that owner authentication recovers.
@@ -374,6 +389,7 @@ impl Session {
             generation: 0,
             snapshot_generation: 0,
             read_only_reason,
+            book: None,
             form: Arc::new(form),
             marker_scan: OnceLock::new(),
             links: OnceLock::new(),

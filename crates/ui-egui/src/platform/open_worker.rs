@@ -222,7 +222,8 @@ fn prepare(job: Job) -> ResultKind {
         Some(SourceKind::Image | SourceKind::Text) => return ResultKind::Conversion(bytes),
         // LibreOffice takes seconds: it runs here, and the frame thread only opens the result.
         Some(SourceKind::Office) => return ResultKind::Converted(pdfcraft_engine::office_to_pdf(&job.name, &bytes).map_err(|e| e.to_string())),
-        Some(SourceKind::Pdf | SourceKind::Djvu) | None => {}
+        // An ebook is laid out into pages as it is prepared (`prepare_open`), off this thread too.
+        Some(SourceKind::Pdf | SourceKind::Djvu | SourceKind::Ebook) | None => {}
     }
     // A DjVu document opens as it is. An indirect one (an index file and a file per page) is read
     // with its pages, from beside the index, into one file the reader keeps.
