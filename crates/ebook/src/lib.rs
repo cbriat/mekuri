@@ -12,6 +12,7 @@
 mod book;
 mod fonts;
 mod layout;
+mod mobi;
 mod pdf;
 mod prepare;
 
@@ -49,14 +50,16 @@ impl Settings {
 /// Why a book could not be laid out.
 #[derive(Debug, thiserror::Error)]
 pub enum EbookError {
-    #[error("this is not a readable EPUB book ({0})")]
-    NotEpub(String),
-    #[error("this EPUB book is protected by DRM: only the shop's own reading app can open it")]
+    #[error("this is not a readable ebook ({0})")]
+    NotEbook(String),
+    #[error("this ebook is protected by DRM: only the shop's own reading app can open it")]
     Drm,
-    #[error("this EPUB book has fixed-layout pages, which Mekuri doesn't read yet")]
+    #[error("this ebook has fixed-layout pages, which Mekuri doesn't read yet")]
     FixedLayout,
-    #[error("this EPUB book has no pages to read")]
+    #[error("this ebook has no pages to read")]
     Empty,
+    #[error("this ebook can't be read yet: {0}")]
+    Unsupported(String),
     #[error("the book could not be laid out ({0})")]
     Layout(String),
 }
@@ -66,9 +69,24 @@ pub fn is_epub(bytes: &[u8]) -> bool {
     craft_epub::is_epub(bytes)
 }
 
-/// The book in `bytes` laid out on [`PAGE`]s, as PDF bytes.
-pub fn epub_to_pdf(bytes: &[u8], settings: &Settings) -> Result<Vec<u8>, EbookError> {
-    let book = book::read(bytes)?;
+/// Does `bytes` look like a Kindle book (MOBI, AZW3, AZW, PRC: a `BOOKMOBI` Palm database)?
+pub fn is_kindle(bytes: &[u8]) -> bool {
+    mobi::is_mobi(bytes)
+}
+
+/// Does `bytes` look like an ebook Mekuri reads ([`is_epub`] or [`is_kindle`])?
+pub fn is_ebook(bytes: &[u8]) -> bool {
+    is_epub(bytes) || is_kindle(bytes)
+}
+
+/// What kind of ebook `bytes` is, by its format's name: `EPUB`, or `MOBI and AZW3`.
+pub fn format_name(bytes: &[u8]) -> &'static str {
+    if is_kindle(bytes) { "MOBI and AZW3" } else { "EPUB" }
+}
+
+/// The ebook in `bytes` (EPUB or Kindle) laid out on [`PAGE`]s, as PDF bytes.
+pub fn ebook_to_pdf(bytes: &[u8], settings: &Settings) -> Result<Vec<u8>, EbookError> {
+    let book = if is_kindle(bytes) { mobi::read(bytes)? } else { book::read(bytes)? };
     let mut doc = pdfcraft_cos::Document::new_empty();
     let laid = layout::lay_out(&book, settings.size(), &mut doc)?;
     pdf::write(doc, &book, &laid)

@@ -596,12 +596,18 @@ pub enum SourceKind {
     Office,
     /// A DjVu document: opened for reading as it is, never converted.
     Djvu,
-    /// An EPUB book: laid out into pages for reading when it opens, never converted.
+    /// An ebook (EPUB, or a Kindle book: MOBI, AZW3): laid out into pages for reading when it
+    /// opens, never converted.
     Ebook,
 }
 
 /// File extensions of the ebooks Mekuri reads ([`SourceKind::Ebook`]).
-pub const EBOOK_EXTENSIONS: [&str; 1] = ["epub"];
+pub const EBOOK_EXTENSIONS: [&str; 5] = ["epub", "mobi", "azw3", "azw", "prc"];
+
+/// A Kindle book: a Palm database of type `BOOKMOBI` (MOBI, AZW3, AZW, PRC).
+fn is_kindle(bytes: &[u8]) -> bool {
+    bytes.get(60..68) == Some(b"BOOKMOBI".as_slice())
+}
 
 /// An EPUB package: a ZIP whose first entry is the stored `mimetype` naming EPUB, or a ZIP named
 /// `.epub` whose tool put that entry elsewhere.
@@ -660,7 +666,7 @@ pub fn source_kind(name: &str, bytes: &[u8]) -> Option<SourceKind> {
         return Some(SourceKind::Image);
     }
     // A ZIP like an Office file: told apart first.
-    if is_epub(name, bytes) {
+    if is_epub(name, bytes) || is_kindle(bytes) {
         return Some(SourceKind::Ebook);
     }
     if is_office(name, bytes) {

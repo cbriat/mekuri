@@ -1020,7 +1020,7 @@ impl PdfCraftApp {
 
     /// The File ▸ Open picker's file types, in order; the first, PDF, is the default. Images, text
     /// and (on the desktop, through LibreOffice) Office documents open as new, unsaved PDFs; DjVu
-    /// documents and EPUB books open for reading.
+    /// documents and ebooks (EPUB, Kindle) open for reading.
     /// No "All files" in the browser or on macOS, whose panel merges every type into one list
     /// rather than offering a choice.
     pub(crate) fn open_filters() -> Vec<(String, Vec<&'static str>)> {
@@ -1029,7 +1029,7 @@ impl PdfCraftApp {
         filters.push((tl!("Office documents").to_string(), pdfcraft_engine::OFFICE_EXTENSIONS.to_vec()));
         filters.push((tl!("Text").to_string(), pdfcraft_engine::TEXT_EXTENSIONS.to_vec()));
         filters.push(("DjVu".to_string(), pdfcraft_engine::DJVU_EXTENSIONS.to_vec()));
-        filters.push(("EPUB".to_string(), pdfcraft_engine::EBOOK_EXTENSIONS.to_vec()));
+        filters.push((tl!("Ebooks").to_string(), pdfcraft_engine::EBOOK_EXTENSIONS.to_vec()));
         #[cfg(not(any(target_arch = "wasm32", target_os = "macos")))]
         filters.push((tl!("All files").to_string(), vec!["*"]));
         filters

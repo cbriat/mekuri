@@ -125,14 +125,15 @@ impl Session {
     ) -> Result<PreparedDocument, OpenError> {
         // An ebook has no pages of its own: it is laid out into them here, and stays the book.
         let epub_named = bytes.starts_with(b"PK\x03\x04") && name.to_ascii_lowercase().ends_with(".epub");
-        if pdfcraft_ebook::is_epub(&bytes) || epub_named {
+        if pdfcraft_ebook::is_ebook(&bytes) || epub_named {
             let settings = pdfcraft_ebook::Settings { text_size: context.book_text_size };
-            let pages = pdfcraft_ebook::epub_to_pdf(&bytes, &settings).map_err(|e| OpenError::Invalid(e.to_string()))?;
+            let pages = pdfcraft_ebook::ebook_to_pdf(&bytes, &settings).map_err(|e| OpenError::Invalid(e.to_string()))?;
+            let reason = format!("{} books open for reading only", pdfcraft_ebook::format_name(&bytes));
             let mut prepared = Self::prepare_open_unguarded(context, name, path, Arc::new(pages), None)?;
             let doc = &mut prepared.document;
             doc.book = Some(Arc::new(crate::document::Book { original: bytes, text_size: settings.text_size }));
             doc.editor = None;
-            doc.read_only_reason = Some("EPUB books open for reading only".into());
+            doc.read_only_reason = Some(reason);
             return Ok(prepared);
         }
         let cos = std::panic::catch_unwind(|| pdfcraft_cos::Document::open_with_password(bytes.clone(), password));

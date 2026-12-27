@@ -138,6 +138,20 @@
       <key>CFBundleTypeMIMETypes</key>
       <array><string>application/epub+zip</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MOBI and AZW3 Ebook</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array><string>com.amazon.mobi-ebook</string><string>com.amazon.azw3-ebook</string></array>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>mobi</string><string>azw3</string><string>azw</string><string>prc</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/x-mobipocket-ebook</string><string>application/vnd.amazon.mobi8-ebook</string></array>
+    </dict>
   </array>
 
   <!-- DjVu has no system type: declared here (imported, so an app that owns it wins) for Open With. -->
@@ -156,6 +170,37 @@
         <array><string>djvu</string><string>djv</string></array>
         <key>public.mime-type</key>
         <array><string>image/vnd.djvu</string></array>
+      </dict>
+    </dict>
+    <!-- MOBI and AZW3 have no system type either: imported, so an app that owns them wins. -->
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.amazon.mobi-ebook</string>
+      <key>UTTypeDescription</key>
+      <string>MOBI Ebook</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string><string>public.composite-content</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>mobi</string><string>azw</string><string>prc</string></array>
+        <key>public.mime-type</key>
+        <array><string>application/x-mobipocket-ebook</string></array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.amazon.azw3-ebook</string>
+      <key>UTTypeDescription</key>
+      <string>AZW3 Ebook</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string><string>public.composite-content</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>azw3</string></array>
+        <key>public.mime-type</key>
+        <array><string>application/vnd.amazon.mobi8-ebook</string></array>
       </dict>
     </dict>
   </array>

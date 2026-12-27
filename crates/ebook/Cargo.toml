@@ -19,6 +19,8 @@ craft-html = { git = "https://github.com/storytold/craft-libs", version = "0.1.0
 craft-flow = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
 thiserror = { workspace = true }
+# Older Kindle books are written in Windows-1252; already in the graph through pdfcraft-create.
+encoding_rs = "0.8"
 
 [dev-dependencies]
 pdfcraft-render = { workspace = true }

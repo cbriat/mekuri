@@ -5,7 +5,7 @@
 <h1 align="center">Mekuri</h1>
 
 <p align="center">
-  <b>Read PDF, EPUB and DjVu. Present with speaker notes.</b><br>
+  <b>Read PDF, EPUB, MOBI and DjVu. Present with speaker notes.</b><br>
   A native PDF reader and editor for macOS, written in Rust. No account, no telemetry, no cloud.
 </p>
 
@@ -36,21 +36,22 @@ one `## Page N` section per slide, so you can also write them in any text editor
 made with notes on the second screen (`show notes on second screen`) work as they are: the audience
 sees only the slide half. No update notice or other prompt appears over a talk.
 
-## Read EPUB and DjVu as well as PDF
+## Read EPUB, MOBI and DjVu as well as PDF
 
-**EPUB books** open with File ▸ Open, from Finder, or by dropping them on the window. An EPUB has no
+**EPUB books, and MOBI and AZW3 books,** open with File ▸ Open, from Finder, or by dropping them on the
+window. An ebook has no
 pages of its own, so Mekuri lays the book out into paperback-sized pages in memory as it opens: its
 text with the book's own styles (italics, headings, indents, small type), pictures, lists and tables;
 each chapter on a new page; notes and the table of contents as links; the book's contents in the
 Bookmarks panel. Search, selection and copying, the presenter screen and printing work as for a PDF.
 **View ▸ Book text size** lays the book out again larger or smaller, keeping your place. Nothing is
-written to disk: the file stays the EPUB, read-only. Books protected by DRM can only be opened by their
-shop's app, and Mekuri says so.
+written to disk: the file stays the book, read-only. Books protected by DRM can only be opened by their
+shop's app, and Mekuri says so. MOBI files compressed the older HUFF/CDIC way aren't read yet.
 
 **DjVu books and scans** open as they are, with no conversion: single-file and multi-file (indirect)
 documents, the outline, clickable links, and the text layer for search, selection and copying.
 
-Mekuri reads EPUB and DjVu but does not edit them, so the editing tools are off for them.
+Mekuri reads ebooks and DjVu but does not edit them, so the editing tools are off for them.
 
 ## Everything else a PDF app should do
 

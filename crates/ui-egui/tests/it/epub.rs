@@ -95,3 +95,44 @@ fn book_text_size_is_off_for_a_pdf() {
     let app = h.state();
     assert!(!pdfcraft_engine::commands::is_enabled(spec, &app.session, Some(app.views[0].id)));
 }
+
+/// A minimal Kindle (MOBI 6) book of our own text: a Palm database, record 0 with the PalmDOC and
+/// MOBI headers (uncompressed text), and one text record.
+fn kindle_book() -> Vec<u8> {
+    let text = b"<html><body><p>The keeper lit the lamp.</p><mbp:pagebreak/><p>Morning came.</p></body></html>";
+    let mut r0 = vec![0u8; 16 + 232];
+    r0[0..2].copy_from_slice(&1u16.to_be_bytes());
+    r0[4..8].copy_from_slice(&(text.len() as u32).to_be_bytes());
+    r0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    r0[10..12].copy_from_slice(&4096u16.to_be_bytes());
+    r0[16..20].copy_from_slice(b"MOBI");
+    r0[20..24].copy_from_slice(&232u32.to_be_bytes());
+    r0[28..32].copy_from_slice(&65001u32.to_be_bytes());
+    r0[36..40].copy_from_slice(&6u32.to_be_bytes());
+    for at in (0x6C..0xF8).step_by(4) {
+        r0[at..at + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+    }
+    r0[0xF0..0xF4].copy_from_slice(&0u32.to_be_bytes());
+    let head = 78 + 2 * 8 + 2;
+    let mut out = vec![0u8; head];
+    out[60..68].copy_from_slice(b"BOOKMOBI");
+    out[76..78].copy_from_slice(&2u16.to_be_bytes());
+    out[78..82].copy_from_slice(&(head as u32).to_be_bytes());
+    out[86..90].copy_from_slice(&((head + r0.len()) as u32).to_be_bytes());
+    out.extend_from_slice(&r0);
+    out.extend_from_slice(text);
+    out
+}
+
+#[test]
+fn a_mobi_book_opens_for_reading_too() {
+    let h = harness(|app| {
+        app.open_bytes("keeper.mobi", None, kindle_book()).unwrap();
+    });
+    let id = h.state().views[0].id;
+    let doc = h.state().session.get(id).unwrap();
+    assert!(doc.is_book() && doc.reads_only());
+    assert!(doc.read_only_reason.as_deref().is_some_and(|r| r.contains("MOBI")), "{:?}", doc.read_only_reason);
+    assert!(doc.info.pages.len() >= 2, "the page break starts a page");
+    assert!(!h.state().tool_usable("edit"));
+}

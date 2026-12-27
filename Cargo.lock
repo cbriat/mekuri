@@ -5258,6 +5258,7 @@ dependencies = [
  "craft-flow 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
  "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
  "craft-wordmodel 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
+ "encoding_rs",
  "image",
  "pdfcraft-cos",
  "pdfcraft-create",

@@ -81,7 +81,7 @@ impl Session {
         }
         // So is an ebook, laid out for reading as it opens.
         if kind == SourceKind::Ebook {
-            return Err(EditError::Source(format!("{name}: EPUB books open for reading with File ▸ Open; they aren't converted to PDF")));
+            return Err(EditError::Source(format!("{name}: ebooks open for reading with File ▸ Open; they aren't converted to PDF")));
         }
         let title = name.rsplit_once('.').map_or(name, |(s, _)| s);
         // Image decoders read untrusted bytes: a panic in one must not take the app down.
@@ -91,7 +91,7 @@ impl Session {
             SourceKind::Text => self.create_from_text(title, &decode_text(bytes)),
             SourceKind::Office => office_to_pdf(name, bytes),
             SourceKind::Djvu => Err(EditError::Source(format!("{name}: DjVu documents aren't converted to PDF"))),
-            SourceKind::Ebook => Err(EditError::Source(format!("{name}: EPUB books aren't converted to PDF"))),
+            SourceKind::Ebook => Err(EditError::Source(format!("{name}: ebooks aren't converted to PDF"))),
         })
         .map_err(|_| EditError::Source(format!("{name}: the file could not be read")))?;
         Ok((kind, created?))

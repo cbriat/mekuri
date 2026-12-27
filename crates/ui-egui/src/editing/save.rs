@@ -53,7 +53,7 @@ impl PdfCraftApp {
         // name of a PDF, or the pages laid out in memory in place of the book.
         if let Some(doc) = self.views.get(index).and_then(|v| self.session.get(v.id)).filter(|d| d.reads_only()) {
             self.notify_tr(if doc.is_book() {
-                "EPUB books open for reading only: there is nothing to save."
+                "Ebooks open for reading only: there is nothing to save."
             } else {
                 "DjVu documents open for reading only: there is nothing to save."
             });

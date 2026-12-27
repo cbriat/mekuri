@@ -161,6 +161,19 @@ View ▸ Presenter screen (⇧⌘L / Ctrl+Shift+L) shows the slides full screen 
 
 Speaker notes are kept beside the PDF in plain text, `talk.pdf` → `talk.notes.md`: a `## Page N` heading (N from 1) starts a page's notes. A page without notes shows those of the page before it with the same label, so a LaTeX Beamer slide's steps share its notes. The file is written a second after typing stops and read again when an editor changes it. Pages twice as wide as a slide (Beamer's `show notes on second screen=right`) show their left half to the audience and their right half in the console; the console's Notes on the page menu picks the half, or none.
 
+## MOBI and AZW3 books
+
+`crates/ebook/src/mobi/` reads Mobipocket and KF8 books into the same chapters of HTML an EPUB gives,
+then the EPUB layout sets them. `pdb.rs` reads the Palm database, strips each text record's trailing
+entries and undoes PalmDOC compression (HUFF/CDIC is refused); `index.rs` reads `INDX` indexes. MOBI 6
+`filepos` links and the NCX offsets become `<a id="fpN">` anchors in the one text. KF8 files are
+rebuilt from the SKEL and FRAG indexes (each fragment inserted at its label's position, counted from
+its skeleton's start), stylesheets come from the FDST flows, and `kindle:pos:fid:…:off:…` links become
+anchors in the right file. Record-0 fields used for KF8 (not on the MobileRead wiki, read from books):
+0xC0 FDST, 0xF4 NCX, 0xF8 FRAG, 0xFC SKEL index; an index's CNCX record count is at INDX offset 52.
+Free test books: Project Gutenberg offers most titles as `.kindle.images` (MOBI) and `.kf8.images`
+(AZW3). The tests build their own books byte by byte (`crates/ebook/src/mobi/tests.rs`).
+
 ## EPUB books
 
 `crates/ebook` lays an EPUB out into 5.5 × 8.5 in pages in memory (a PDF that is never saved): the

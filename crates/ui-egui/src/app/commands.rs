@@ -215,7 +215,7 @@ impl PdfCraftApp {
 }
 
 /// Why a tool is off for the document in front.
-pub(crate) const READING_ONLY: &str = "DjVu documents and EPUB books open for reading only: the tools that change a document are off.";
+pub(crate) const READING_ONLY: &str = "DjVu documents and ebooks open for reading only: the tools that change a document are off.";
 
 /// The tools that work with a DjVu document or an ebook in front: those that make new documents
 /// from files.

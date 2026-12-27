@@ -5,7 +5,7 @@ use std::sync::Arc;
 use craft_epub::{Book, Metadata, Nav, NavItem, Resource};
 use pdfcraft_render::{DocInfo, LinkTarget, PageRenderer, RenderRequest, RequestKind};
 
-use crate::{EbookError, Settings, epub_to_pdf, is_epub};
+use crate::{EbookError, Settings, ebook_to_pdf, is_epub};
 
 /// A paragraph of plain text, long enough to fill a few lines.
 fn filler(n: usize) -> String {
@@ -74,7 +74,7 @@ fn page_text(pdf: &[u8], page: usize) -> String {
 fn chapters_start_pages_and_the_note_link_lands_on_the_note() {
     let epub = sample();
     assert!(is_epub(&epub));
-    let pdf = epub_to_pdf(&epub, &Settings::default()).unwrap();
+    let pdf = ebook_to_pdf(&epub, &Settings::default()).unwrap();
     let info = info(&pdf);
     assert_eq!(info.title.as_deref(), Some("A Sample"));
     assert_eq!(info.author.as_deref(), Some("An Author"));
@@ -96,15 +96,15 @@ fn chapters_start_pages_and_the_note_link_lands_on_the_note() {
 #[test]
 fn a_larger_text_size_takes_more_pages() {
     let epub = sample();
-    let small = info(&epub_to_pdf(&epub, &Settings { text_size: 9.0 }).unwrap()).pages.len();
-    let large = info(&epub_to_pdf(&epub, &Settings { text_size: 16.0 }).unwrap()).pages.len();
+    let small = info(&ebook_to_pdf(&epub, &Settings { text_size: 9.0 }).unwrap()).pages.len();
+    let large = info(&ebook_to_pdf(&epub, &Settings { text_size: 16.0 }).unwrap()).pages.len();
     assert!(large > small, "{large} pages at 16 pt, {small} at 9 pt");
 }
 
 #[test]
 fn the_linked_stylesheet_and_letters_beyond_winansi_are_drawn() {
     let epub = sample();
-    let pdf = epub_to_pdf(&epub, &Settings::default()).unwrap();
+    let pdf = ebook_to_pdf(&epub, &Settings::default()).unwrap();
     let fonts: Vec<String> = info(&pdf).fonts.iter().map(|f| f.name.clone()).collect();
     assert!(fonts.iter().any(|f| f.contains("Times-Italic")), "the class from style.css sets italics: {fonts:?}");
 
@@ -127,19 +127,19 @@ fn the_linked_stylesheet_and_letters_beyond_winansi_are_drawn() {
         nav: Nav { items: vec![NavItem { href: "one.xhtml".into(), label: "Α".into(), level: 1 }], ..Default::default() },
         ncx: false,
     };
-    let pdf = epub_to_pdf(&craft_epub::write(&greek).unwrap(), &Settings::default()).unwrap();
+    let pdf = ebook_to_pdf(&craft_epub::write(&greek).unwrap(), &Settings::default()).unwrap();
     assert!(page_text(&pdf, 0).contains("Καλημέρα"), "Greek is set in the embedded face and reads back");
 }
 
 #[test]
 fn what_is_not_a_book_is_refused_without_panicking() {
-    assert!(matches!(epub_to_pdf(b"%PDF-1.7 not a book", &Settings::default()), Err(EbookError::NotEpub(_))));
+    assert!(matches!(ebook_to_pdf(b"%PDF-1.7 not a book", &Settings::default()), Err(EbookError::NotEbook(_))));
     let epub = sample();
     for cut in [0, 10, 100, epub.len() / 2, epub.len() - 1] {
-        let _ = epub_to_pdf(&epub[..cut], &Settings::default());
+        let _ = ebook_to_pdf(&epub[..cut], &Settings::default());
     }
     // Any text size is taken, within the sizes a book is set at.
     for size in [f64::NAN, -3.0, 0.0, 1e9] {
-        assert!(epub_to_pdf(&epub, &Settings { text_size: size }).is_ok());
+        assert!(ebook_to_pdf(&epub, &Settings { text_size: size }).is_ok());
     }
 }

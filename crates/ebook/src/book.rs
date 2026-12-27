@@ -28,7 +28,7 @@ pub(crate) struct Book {
 const MAX_CHAPTERS: usize = 5_000;
 
 pub(crate) fn read(bytes: &[u8]) -> Result<Book, EbookError> {
-    let mut epub = Epub::open(bytes).map_err(|e| EbookError::NotEpub(e.to_string()))?;
+    let mut epub = Epub::open(bytes).map_err(|e| EbookError::NotEbook(e.to_string()))?;
     if epub.package.pre_paginated {
         return Err(EbookError::FixedLayout);
     }
@@ -45,11 +45,11 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Book, EbookError> {
     let pictures = RefCell::new(HashMap::<String, Option<Arc<Vec<u8>>>>::new());
     let mut chapters = Vec::new();
     for path in spine.into_iter().take(MAX_CHAPTERS) {
-        let Some(page) = epub.borrow_mut().read(&path).map_err(|e| EbookError::NotEpub(e.to_string()))? else { continue };
-        let html = crate::prepare::page(&decode(&page), &|href| {
+        let Some(page) = epub.borrow_mut().read(&path).map_err(|e| EbookError::NotEbook(e.to_string()))? else { continue };
+        let css = |href: &str| -> Option<String> {
             let css = epub.borrow_mut().read_href(&path, href).ok().flatten()?;
             Some(decode(&css))
-        });
+        };
         let load = |src: &str| -> Option<Arc<Vec<u8>>> {
             let target = resolve(dir_of(&path), src);
             if let Some(known) = pictures.borrow().get(&target) {
@@ -59,13 +59,20 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Book, EbookError> {
             pictures.borrow_mut().insert(target, bytes.clone());
             bytes
         };
-        let flow = craft_html::doc::parse_with(&html, &load);
-        chapters.push(Chapter { path, flow });
+        let chapter = chapter(path.clone(), &decode(&page), &css, &load);
+        chapters.push(chapter);
     }
     if chapters.iter().all(|c| c.flow.blocks.is_empty()) {
         return Err(EbookError::Empty);
     }
     Ok(Book { title, authors, chapters, toc })
+}
+
+/// One content document read into the flow model: `css` gives the stylesheets its `<link>`s name
+/// and `pictures` the bytes of the pictures it shows, by the references written in it.
+pub(crate) fn chapter(path: String, html: &str, css: &dyn Fn(&str) -> Option<String>, pictures: &dyn Fn(&str) -> Option<Arc<Vec<u8>>>) -> Chapter {
+    let html = crate::prepare::page(html, css);
+    Chapter { path, flow: craft_html::doc::parse_with(&html, pictures) }
 }
 
 /// A content document or stylesheet as text: UTF-8 (what EPUB requires), a byte order mark
