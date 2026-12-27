@@ -31,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The fonts the app embeds for Chinese, Japanese and Korean books and other scripts
+      # (docs/development.md). Pinned to the commit the app was tested with; bump it on purpose.
+      - uses: actions/checkout@v4
+        with:
+          repository: storytold/craft-fonts
+          ref: 0979481178612d08f4a2b9a3b316f401196b69b2
+          path: craft-fonts
+
       - name: Version
         shell: bash
         run: |
@@ -64,15 +72,23 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: Build
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          # A build that couldn't read the fonts fails instead of shipping without them.
+          CRAFT_FONTS_REQUIRED: "1"
         run: cargo build --release --locked -p pdfcraft -p pdfcraft-cli
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
         run: packaging/linux/mekuri-tar.sh "$VERSION"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
         run: ./packaging/windows/mekuri-zip.ps1 -Version $env:VERSION
 
       - uses: actions/upload-artifact@v4

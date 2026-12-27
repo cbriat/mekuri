@@ -120,6 +120,8 @@ cp "$WORK/bin/pdfcraft" "$APP/Contents/MacOS/Mekuri"
 cp "$ROOT/assets/app-icon/mekuri.icns" "$APP/Contents/Resources/Mekuri.icns"
 # Required embedded-font notices are independent of optional font inputs.
 cp "$ROOT/NOTICE" "$APP/Contents/Resources/NOTICE"
+# The embedded craft-fonts fonts' licences, when the build has them (CRAFT_FONTS_DIR).
+"$ROOT/packaging/font-licences.sh" "$APP/Contents/Resources/licenses/fonts"
 # The standard About panel (PdfCraft menu > About PdfCraft) shows Credits.rtf under the version:
 # the website and Discord links the in-app About dialog has (#1287).
 cp "$HERE/Credits.rtf" "$APP/Contents/Resources/Credits.rtf"

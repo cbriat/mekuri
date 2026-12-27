@@ -196,7 +196,12 @@ they name (EPUB font obfuscation, IDPF and Adobe, undone); `fonts::Faces` holds 
 styles a font lacks are drawn over it (bold stroked, italic slanted). Chinese, Japanese and Korean
 text breaks between letters, not before closing marks and small kana; its letters are drawn with a
 craft-fonts face, so only a build with `CRAFT_FONTS_DIR` (or a book carrying its own CJK font)
-shows them: otherwise they are measured as full-width letters and drawn as `?`.
+shows them: otherwise they are measured as full-width letters and drawn as `?`. Release builds have
+them: `.github/workflows/build.yml` checks craft-fonts out at a pinned commit and builds with
+`CRAFT_FONTS_DIR` and `CRAFT_FONTS_REQUIRED=1`; for the macOS DMG, clone it beside the repository
+(`git clone https://github.com/storytold/craft-fonts ../craft-fonts`, the same commit) and build
+with `CRAFT_FONTS_DIR=$PWD/../craft-fonts CRAFT_FONTS_REQUIRED=1`. The packagers copy each
+embedded font's licence into the package (`packaging/font-licences.sh`).
 
 ## Highlights in books and DjVu
 

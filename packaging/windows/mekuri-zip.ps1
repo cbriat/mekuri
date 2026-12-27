@@ -19,6 +19,23 @@ Copy-Item (Join-Path $Root 'target\release\pdfcraft-cli.exe') (Join-Path $Out 'm
 Push-Location $Root
 try { cargo xtask models (Join-Path $Out 'models'); if ($LASTEXITCODE -ne 0) { throw 'cargo xtask models failed' } } finally { Pop-Location }
 foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md', 'README.md') { Copy-Item (Join-Path $Root $f) $Out }
+# The embedded craft-fonts fonts' licences, when the build has them (CRAFT_FONTS_DIR), as
+# licenses\fonts\OFL-<Family>.txt (packaging/font-licences.sh does the same for Linux and macOS).
+if ($env:CRAFT_FONTS_DIR) {
+  $Licences = Join-Path $Out 'licenses\fonts'
+  New-Item -ItemType Directory -Force -Path $Licences | Out-Null
+  foreach ($m in 'fonts\manifest.txt', 'fonts\simplified-chinese-manifest.txt') {
+    $Manifest = Join-Path $env:CRAFT_FONTS_DIR $m
+    if (-not (Test-Path $Manifest)) { continue }
+    foreach ($line in Get-Content $Manifest) {
+      if ($line.StartsWith('#')) { continue }
+      $fields = $line -split ' \| '
+      if ($fields.Count -lt 6) { continue }
+      $family = $fields[0] -replace ' ', ''
+      Copy-Item (Join-Path $env:CRAFT_FONTS_DIR $fields[5]) (Join-Path $Licences "OFL-$family.txt")
+    }
+  }
+}
 $Zip = Join-Path $Root "dist\$Name.zip"
 if (Test-Path $Zip) { Remove-Item -Force $Zip }
 Compress-Archive -Path $Out -DestinationPath $Zip

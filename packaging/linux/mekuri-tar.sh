@@ -20,6 +20,8 @@ cp "$ROOT/target/release/pdfcraft-cli" "$OUT/bin/mekuri-cli"
 cp "$ROOT/packaging/linux/ai.storyteller.pdfcraft.desktop" "$OUT/share/applications/io.github.cbriat.mekuri.desktop"
 cp "$ROOT/assets/app-icon/mekuri-256.png" "$OUT/share/icons/hicolor/256x256/apps/io.github.cbriat.mekuri.png"
 cp "$ROOT/LICENSE-MIT" "$ROOT/LICENSE-APACHE" "$ROOT/NOTICE" "$ROOT/ATTRIBUTION.md" "$ROOT/README.md" "$OUT/"
+# The embedded craft-fonts fonts' licences, when the build has them (CRAFT_FONTS_DIR).
+"$ROOT/packaging/font-licences.sh" "$OUT/licenses/fonts"
 cat > "$OUT/install.sh" <<'INSTALL'
 #!/usr/bin/env bash
 # Installs Mekuri for this user: the files in ~/.local/opt/mekuri, `mekuri` in ~/.local/bin, and
