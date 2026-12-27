@@ -1,5 +1,7 @@
 [alias]
 xtask = "run -p xtask --"
+# `cargo mekuri [files…]` builds and runs the desktop app (its package keeps its inherited name).
+mekuri = "run --release -p pdfcraft --"
 
 # WebAssembly SIMD (every current browser has it; there's no runtime detection on wasm). The OCR
 # engine's kernels (rten-simd) and other vectorised code only use it when compiled in.

@@ -104,6 +104,7 @@ impl PdfCraftApp {
             "pinned_folders": self.pinned.folders,
             "pinned_folders_collapsed": self.pinned.collapsed,
             "theme": self.theme_preference,
+            "app_icon": self.app_icon,
             "scroll_speed": self.scroll_speed,
             "invert_middle_drag": self.invert_middle_drag,
             "animation_effects": self.animation_effects,
@@ -269,6 +270,10 @@ impl PdfCraftApp {
         }
         if let Some(on) = v["update_check_at_start"].as_bool() {
             self.update_check_at_start = on;
+        }
+        // Restored before the window shows it (`show_app_icon_at_start`), so not `set_app_icon`.
+        if let Ok(icon) = serde_json::from_value::<crate::app_icon::AppIcon>(v["app_icon"].clone()) {
+            self.app_icon = icon;
         }
         if let Some(on) = v["show_secured_notice"].as_bool() {
             self.show_secured_notice = on;

@@ -198,12 +198,12 @@ fn now_millis() -> u64 {
 #[cfg(target_os = "macos")]
 fn folder() -> Option<PathBuf> {
     // `$TMPDIR` on macOS is the user's own (`/var/folders/…/T/`, mode 0700).
-    std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("pdfcraft-windows"))
+    std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("mekuri-windows"))
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn folder() -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("pdfcraft").join("windows"))
+    std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("mekuri").join("windows"))
 }
 
 #[cfg(unix)]

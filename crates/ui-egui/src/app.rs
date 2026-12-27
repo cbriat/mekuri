@@ -45,7 +45,7 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
+                .map_or_else(|| "Mekuri".to_owned(), |name| format!("{name}{mark} — Mekuri"))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
         // The web page's title is what an embedding host reads to tell which file opened, so it
@@ -213,6 +213,9 @@ impl PdfCraftApp {
             displays: None,
             presenter: None,
             presenter_settings: Default::default(),
+            app_icon: Default::default(),
+            app_icon_hook: None,
+            app_icon_shown: false,
             host_dirty: None,
             close_request: None,
             save_prompt_button: Default::default(),
@@ -335,7 +338,6 @@ impl PdfCraftApp {
             bookmark_rename: None,
             bookmark_clipboard: None,
             last_opened_url: None,
-            community_card_closed: false,
             pending_link: None,
             pending_full_screen: None,
             pending_window: None,
@@ -786,6 +788,7 @@ impl PdfCraftApp {
             }
         }
         self.poll_updates();
+        self.show_app_icon_at_start(ctx);
         self.poll_print();
         // Shortcuts deferred last frame: the text field has taken that frame's typing since.
         let deferred = std::mem::take(&mut self.deferred_commands);

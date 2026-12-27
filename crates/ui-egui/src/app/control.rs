@@ -47,6 +47,10 @@ impl PdfCraftApp {
             ("show_page_edge_shadows", _) => {
                 self.show_page_edge_shadows = value.parse::<bool>().map_err(|_| "show_page_edge_shadows must be true or false")?;
             }
+            ("app_icon", _) => {
+                let icon = crate::app_icon::AppIcon::from_id(value).ok_or("app_icon must be brush, seal, stand, calendar, wordmark or page")?;
+                self.set_app_icon(icon);
+            }
             ("update_check_at_start", _) => {
                 self.update_check_at_start = value.parse::<bool>().map_err(|_| "update_check_at_start must be true or false")?;
             }

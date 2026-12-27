@@ -216,5 +216,6 @@ to 16 and directory entries to 32,768. Cyclic includes are skipped.
   names Adobe as author, except a font under OFL-1.1 alone. The Adobe non-visual data allowed is the
   closed list in `xtask/src/assets.rs` (`adobe_data = true`). `cargo xtask demo-pdf` fails if the PDF
   embeds a font that is not an `ATTRIBUTION.toml` entry.
-- The ArtCraft name, wordmark and logos in `docs/brand/` are trademarks of the ArtCraft Team, not open
-  source (terms in `docs/brand/LICENSE-brand.txt`); they stay in PdfCraft, unmodified.
+- Mekuri carries no ArtCraft logo: PdfCraft's `docs/brand/` was removed, as its terms ask of modified
+  versions. Don't add ArtCraft marks back; the README and About may say, in plain text, that Mekuri is
+  based on PdfCraft by the ArtCraft team.

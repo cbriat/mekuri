@@ -209,7 +209,7 @@ fn parse(text: &str) -> (String, BTreeMap<usize, String>) {
 fn to_text(preamble: &str, notes: &BTreeMap<usize, String>, pdf_name: &str) -> String {
     let mut out = if preamble.trim().is_empty() {
         format!(
-            "<!-- Speaker notes for {pdf_name}, shown by PdfCraft's presenter screen. Each \"## Page N\" heading starts the notes of page N (from 1); a page without notes shows those of the page before it with the same label. -->\n"
+            "<!-- Speaker notes for {pdf_name}, shown by Mekuri's presenter screen. Each \"## Page N\" heading starts the notes of page N (from 1); a page without notes shows those of the page before it with the same label. -->\n"
         )
     } else {
         format!("{preamble}\n")

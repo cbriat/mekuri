@@ -916,7 +916,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, area: Rect, page_left: Option<f32>, ui
             let max_list_height = (screen.height() - 340.0).clamp(120.0, 220.0);
             egui::ScrollArea::vertical().max_height(max_list_height).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 5.0;
-                for spec in COMMANDS {
+                for spec in COMMANDS.iter().filter(|s| !pdfcraft_engine::commands::NOT_OFFERED.contains(&s.id)) {
                     if !matches_search(spec, &bar.search) {
                         continue;
                     }

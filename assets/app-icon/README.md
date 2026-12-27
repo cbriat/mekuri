@@ -1,3 +1,29 @@
+# Mekuri app icons
+
+Six designs of め (the first letter of *mekuri*, めくり: turning a page; also the rakugo stand that shows
+who is speaking). Preferences ▸ Appearance ▸ App icon chooses one; **brush** is the default and the
+bundle's own icon (`mekuri.svg`, `mekuri-1024.png`, `mekuri-256.png`, `mekuri.icns` are copies of it).
+
+| Design | Files in `mekuri/` | Lettering (SIL OFL 1.1 fonts, as outlines) |
+|---|---|---|
+| Brush: a cream brush-written め on indigo, with a small seal reading めくり | `brush.*` | Yuji Syuku, Shippori Mincho ExtraBold |
+| Seal: a white め on a vermilion seal stamped on paper | `seal.*` | Yuji Syuku |
+| Rakugo stand: the flip card reading めくり, the last card turning over | `stand.*` | Dela Gothic One |
+| Day calendar (日めくり): a tear-off calendar whose day is め | `calendar.*` | Shippori Mincho ExtraBold |
+| Name: め with MEKURI beneath | `wordmark.*` | Shippori Mincho ExtraBold |
+| Page: め on a page whose corner turns | `page.*` | Zen Antique |
+
+Colours: indigo `#1f3354`, vermilion `#c8402a`, paper `#f3ecdd`, ink `#1b1b1f`, wood `#6b3f22`/`#4a2a15`.
+Each design is an SVG master (`viewBox="0 0 512 512"`, a rounded square with `rx=112` that clips
+everything) whose letters are glyph outlines, so no font is needed to draw it. `*-128.png` is the
+preview in Preferences; `*.icns` puts an 824 px body on a transparent 1024 px canvas (Apple's grid)
+and is made with `rsvg-convert`, `sips` and `iconutil`.
+
+**Provenance:** drawn as SVG for Mekuri. The fonts (from github.com/google/fonts) are used for artwork
+only and are not shipped. Licence: [LICENSE.txt](LICENSE.txt) (`MIT OR Apache-2.0`).
+
+The PdfCraft icon, kept for the parts of the code that still name it (the dormant update check):
+
 # PdfCraft app icon
 
 <img src="pdfcraft-small.svg" alt="PdfCraft app icon: an engraved lion's head on red" width="128">

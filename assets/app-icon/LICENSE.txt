@@ -10,3 +10,11 @@ PdfCraft (no third-party material). Licensed like the rest of PdfCraft, under ei
 at your option.
 
 Regenerate the derived files with packaging/icons.sh.
+
+Mekuri app icons (mekuri.svg and every file derived from it in this directory: mekuri-1024.png,
+mekuri-256.png, mekuri.icns; and the six designs in mekuri/ with their .icns and previews).
+
+Original artwork made for Mekuri. Their lettering is glyph outlines of fonts under the SIL Open Font
+License 1.1 (Yuji Syuku, Shippori Mincho, Dela Gothic One, Zen Antique), used as artwork; no font
+software is included. Licensed like the rest of the project, under either of the two licences above,
+at your option.

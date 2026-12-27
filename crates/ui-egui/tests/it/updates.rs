@@ -192,16 +192,16 @@ fn turning_the_check_at_start_on_waits_for_the_next_start() {
 }
 
 #[test]
-fn preferences_turn_the_check_at_start_off() {
+fn preferences_offer_no_check_at_start_and_the_option_stays_for_automation() {
     let (mut h, _calls) = started_with(r#"{"update_check_at_start": true}"#);
     // The check at start answers on its own thread; its prompt would take the click below.
     later_on_the_startup_prompt(&mut h);
     h.state_mut().execute("app.preferences");
     h.run_steps(3);
-    h.get_by_label("Check for updates when PdfCraft starts").click();
-    h.run_steps(3);
-    assert!(!h.state().update_check_at_start);
+    assert!(h.query_by_label_contains("Check for updates").is_none(), "Mekuri offers no update check in Preferences");
     // The control channel's option, as an agent sets it.
+    h.state_mut().set_option("update_check_at_start", "false").unwrap();
+    assert!(!h.state().update_check_at_start);
     h.state_mut().set_option("update_check_at_start", "true").unwrap();
     assert!(h.state().update_check_at_start);
     assert!(h.state_mut().set_option("update_check_at_start", "maybe").is_err());

@@ -438,13 +438,16 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("prepress.hairlines", "Fix hairlines…", None, None, Modification, "minus"),
     c("page.properties", "Page properties…", PAGES, None, Modification, "info"),
     c("help.shortcuts", "Keyboard shortcuts", HELP, None, Nothing, "circle-help"),
-    c("help.discord", "Join the ArtCraft Discord", HELP, None, Nothing, "messages-square"),
-    c("help.app_page", "PdfCraft web page", HELP, None, Nothing, "globe"),
-    c("help.github", "PdfCraft on GitHub", HELP, None, Nothing, "code-xml"),
-    c("help.website", "ArtCraft website", HELP, None, Nothing, "external-link"),
-    c("help.check_updates", "Check for updates…", HELP, None, Nothing, "cloud"),
-    c("help.about", "About PdfCraft", HELP, None, Nothing, "info"),
+    c("help.github", "Mekuri on GitHub", HELP, None, Nothing, "code-xml"),
+    c("help.based_on", "PdfCraft, which Mekuri is based on", HELP, None, Nothing, "external-link"),
+    // Mekuri doesn't offer PdfCraft's releases: off the menus and the palette (`NOT_OFFERED`).
+    c("help.check_updates", "Check for updates…", None, None, Nothing, "cloud"),
+    c("help.about", "About Mekuri", HELP, None, Nothing, "info"),
 ];
+
+/// Commands kept for the automation interface and tests but not offered in the app: the update
+/// check would offer to replace Mekuri with a PdfCraft release.
+pub const NOT_OFFERED: &[&str] = &["help.check_updates"];
 
 pub fn command(id: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|c| c.id == id)

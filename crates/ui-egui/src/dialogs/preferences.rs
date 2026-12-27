@@ -654,13 +654,11 @@ fn card_general(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut 
     ui.add_space(6.0);
 
     #[cfg(not(target_arch = "wasm32"))]
-    ctx.checkbox(ui, &mut app.reopen_last_session, tl!("Reopen the files that were open when PdfCraft last closed"), t);
+    ctx.checkbox(ui, &mut app.reopen_last_session, tl!("Reopen the files that were open when Mekuri last closed"), t);
     #[cfg(not(target_arch = "wasm32"))]
     ctx.checkbox(ui, &mut app.restore_last_view, tl!("Restore the last view (page, zoom and page display) when a document is opened again"), t);
     #[cfg(not(target_arch = "wasm32"))]
     ctx.checkbox(ui, &mut app.reload_changed_files, tl!("Reload documents when their files change on disk"), t);
-    #[cfg(not(target_arch = "wasm32"))]
-    ctx.checkbox(ui, &mut app.update_check_at_start, tl!("Check for updates when PdfCraft starts"), t);
     ctx.checkbox(ui, &mut app.show_secured_notice, tl!("Show a notice when a document is secured"), t);
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -688,6 +686,35 @@ fn card_appearance(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &m
     crate::appearance::preferences_section_with_context(ui, app, t, ctx);
     ui.add_space(8.0);
     reading_colours_section(ui, app, t, ctx);
+    ui.add_space(8.0);
+    app_icon_section(ui, app, t, ctx);
+}
+
+/// The six designs of め; the one in use is outlined.
+fn app_icon_section(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut PrefSearchContext) {
+    use crate::app_icon::AppIcon;
+    ctx.label(ui, tl!("App icon"), theme::semibold(13.0), t.text);
+    ui.horizontal_wrapped(|ui| {
+        for icon in AppIcon::ALL {
+            let chosen = app.app_icon == icon;
+            ui.vertical(|ui| {
+                ui.set_width(76.0);
+                let picture = egui::Image::from_bytes(format!("bytes://app-icon-{}.png", icon.id()), icon.preview_png())
+                    .fit_to_exact_size(vec2(56.0, 56.0))
+                    .alt_text(tl!(icon.label()));
+                let button = egui::Button::image(picture)
+                    .frame(true)
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::new(if chosen { 2.0 } else { 1.0 }, if chosen { t.accent } else { t.border }));
+                let response = ui.add(button);
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, tl!(icon.label())));
+                if response.clicked() {
+                    app.set_app_icon(icon);
+                }
+                ui.label(RichText::new(tl!(icon.label())).size(11.0).color(if chosen { t.text } else { t.text_muted }));
+            });
+        }
+    });
 }
 
 #[derive(Clone, Copy, Default)]
@@ -829,7 +856,7 @@ fn card_documents_and_view(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens,
         apply_view_pref_changes(&mut app.views[i], &defaults, ViewPrefChanges { always_reset: false, ..changes });
     }
     ctx.checkbox(ui, &mut app.text_links, tl!("Open web and email addresses written in the page text"), t);
-    ctx.label_secondary(ui, tl!("Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links."), t);
+    ctx.label_secondary(ui, tl!("Only web (http, https) and email addresses open, and Mekuri asks first, as for other links."), t);
     ui.add_space(6.0);
 
     ui.horizontal(|ui| {

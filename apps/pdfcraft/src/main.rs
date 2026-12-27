@@ -39,6 +39,7 @@ use pdfcraft_ui_egui::PdfCraftApp;
 #[cfg(target_os = "macos")]
 mod apple_events;
 mod compositor_gpu;
+mod data_folder;
 mod decorations;
 mod logging;
 #[cfg(target_os = "windows")]
@@ -54,29 +55,29 @@ mod text_scale;
 mod windows_manifest;
 
 /// Freedesktop app id: the `.desktop` file name and the hicolor icon name.
-const APP_ID: &str = "ai.storyteller.pdfcraft";
+const APP_ID: &str = "io.github.cbriat.mekuri";
 
 /// The app icon (assets/app-icon/README.md). macOS gets the version on Apple's icon grid, with a
 /// transparent margin; Windows and Linux get the full-bleed tile.
 #[cfg(target_os = "macos")]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/pdfcraft-1024.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/mekuri-1024.png");
 #[cfg(not(target_os = "macos"))]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.pdfcraft.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/mekuri-256.png");
 
 /// What `-h` / `--help` prints (#4076): a hint, not the full option list (that is this file's
 /// doc comment and the README). Scripts want `pdfcraft-cli`, which never opens a window.
 const USAGE: &str = "\
 Usage: pdfcraft [options] [files…]
 
-Opens the files in the PdfCraft desktop app.
+Opens the files in the Mekuri desktop app.
 
 Options:
   --two-paged                 open command-line PDFs in noncontinuous two-page view
-  --new-window                open a window of its own instead of passing the files to a running PdfCraft
+  --new-window                open a window of its own instead of passing the files to a running Mekuri
   --window-at X,Y             put the window's top-left corner at X,Y on screen (points)
   --no-reopen                 leave last session's files closed
   --create-images [images…]   put the images in one PDF and ask for the page DPI
-  --combine files…            add the files to the Combine files tab, of a running PdfCraft if there is one
+  --combine files…            add the files to the Combine files tab, of a running Mekuri if there is one
   --control <file>            enable the UI control channel (pdfcraft-cli ui --control <file> …)
   --page N, --zoom 150, --layout continuous, --theme dark, …
                               view settings applied once the files are open
@@ -93,6 +94,13 @@ fn print_and_exit(text: &str) -> eframe::Result {
     Ok(())
 }
 
+/// The folder of the app's preferences, history, logs and crash recovery, under the platform's
+/// application-data folder.
+const DATA_FOLDER: &str = "Mekuri";
+
+/// The folder of PdfCraft, which Mekuri is based on: its preferences and history are copied once.
+const PDFCRAFT_FOLDER: &str = "PdfCraft";
+
 /// The app was called PrintCraft before; settings saved then are under this key.
 const LEGACY_STORAGE_KEY: &str = "printcraft";
 
@@ -100,7 +108,7 @@ const LEGACY_STORAGE_KEY: &str = "printcraft";
 /// it is `PdfCraftData` beside the executable (#157). XDG desktops use the configuration base;
 /// other platforms retain eframe's PdfCraft folder. Logs and recovery stay in the data folder.
 fn settings_dir() -> Option<std::path::PathBuf> {
-    let legacy = eframe::storage_dir("PdfCraft");
+    let legacy = eframe::storage_dir(DATA_FOLDER);
     match settings::directory(
         cfg!(all(unix, not(target_os = "macos"))),
         pdfcraft_ui_egui::portable::data_dir(),
@@ -141,6 +149,14 @@ fn migrate_legacy_folders() {
         match std::fs::rename(&old, &new) {
             Ok(()) => log::info!("moved {} to {}", old.display(), new.display()),
             Err(e) => log::warn!("moving {} to {}: {e}", old.display(), new.display()),
+        }
+    }
+    // Mekuri starts with PdfCraft's preferences and history (src/data_folder.rs).
+    if let (Some(old), Some(new)) = (eframe::storage_dir(PDFCRAFT_FOLDER), eframe::storage_dir(DATA_FOLDER)) {
+        match data_folder::copy_once(&old, &new) {
+            Ok(true) => log::info!("copied {} to {}", old.display(), new.display()),
+            Ok(false) => {}
+            Err(e) => log::warn!("copying {} to {}: {e}", old.display(), new.display()),
         }
     }
 }
@@ -222,7 +238,7 @@ fn main() -> eframe::Result {
     let logger = logging::install();
     if let Some(value) = pdfcraft_platform::crypto_env::dropped() {
         let name = pdfcraft_platform::crypto_env::IA32CAP;
-        log::warn!("{name} was set to {value}; PdfCraft started again without it (aws-lc stops on a CPU feature the processor lacks)");
+        log::warn!("{name} was set to {value}; Mekuri started again without it (aws-lc stops on a CPU feature the processor lacks)");
     }
     // Last-resort guard (app-agents.md rule 13): commands, edits, opens and saves catch panics and report
     // them; this hook logs every panic, caught or not, with a backtrace when RUST_BACKTRACE is set.
@@ -243,7 +259,7 @@ fn main() -> eframe::Result {
     }));
     let mut startup = startup::Arguments::parse(std::env::args().skip(1));
     if startup.version {
-        return print_and_exit(&format!("pdfcraft {}", pdfcraft_engine::build_info::version()));
+        return print_and_exit(&format!("mekuri {}", pdfcraft_engine::build_info::version()));
     }
     if startup.help {
         return print_and_exit(USAGE);
@@ -260,10 +276,10 @@ fn main() -> eframe::Result {
     // no file behind) and after the PrintCraft migration (which a fresh folder would block).
     // Records logged until now are written to it first.
     if let (Some(logger), Some(dir)) =
-        (logger, pdfcraft_ui_egui::portable::data_dir().map(std::path::Path::to_path_buf).or_else(|| eframe::storage_dir("PdfCraft")))
+        (logger, pdfcraft_ui_egui::portable::data_dir().map(std::path::Path::to_path_buf).or_else(|| eframe::storage_dir(DATA_FOLDER)))
     {
         match logger.attach_dir(&dir.join("logs")) {
-            Ok(path) => log::info!("PdfCraft {}, log file {}", pdfcraft_engine::build_info::version(), path.display()),
+            Ok(path) => log::info!("Mekuri {}, log file {}", pdfcraft_engine::build_info::version(), path.display()),
             // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
             Err(e) => log::warn!("no log file: {e}"),
         }
@@ -293,7 +309,7 @@ fn main() -> eframe::Result {
     #[cfg(target_os = "macos")]
     no_automatic_window_tabs();
     let result = eframe::run_native(
-        "PdfCraft",
+        "Mekuri",
         native_options(launch.integrated, launch.window_controls.is_some(), first),
         app_creator(
             launch.clone(),
@@ -311,7 +327,7 @@ fn main() -> eframe::Result {
             // usually still works there, so that's better than quitting.
             log::error!("the GPU renderer (wgpu) didn't start: {e}. Starting with OpenGL instead; set PDFCRAFT_RENDERER=gl to skip wgpu.");
             eframe::run_native(
-                "PdfCraft",
+                "Mekuri",
                 native_options(launch.integrated, launch.window_controls.is_some(), eframe::Renderer::Glow),
                 app_creator(
                     launch,
@@ -354,7 +370,7 @@ fn retry_with_gl(choice: RendererChoice, app_started: bool) -> bool {
 /// The window and renderer settings for one run.
 fn native_options(integrated: bool, app_frame: bool, renderer: eframe::Renderer) -> eframe::NativeOptions {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("PdfCraft")
+        .with_title("Mekuri")
         .with_inner_size([1440.0, 920.0])
         .with_min_inner_size(pdfcraft_ui_egui::MIN_WINDOW_SIZE)
         .with_drag_and_drop(true)
@@ -506,6 +522,7 @@ fn app_creator<'a>(
         #[cfg(target_os = "macos")]
         {
             app.displays = Some(Box::new(displays));
+            app.app_icon_hook = Some(Box::new(show_app_icon));
         }
         if no_reopen {
             app.last_session = Default::default();
@@ -525,7 +542,7 @@ fn app_creator<'a>(
             }
             app.motion.source = Some(motion::source());
         }
-        app.set_startup_update_check(true);
+        // No check at start: the releases it finds are PdfCraft's, which would replace Mekuri.
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));
@@ -647,7 +664,7 @@ fn open_in_new_window(tab: &pdfcraft_ui_egui::DetachedTab, path: &std::path::Pat
 /// `unsafe` calls.
 fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
     if device_type == eframe::wgpu::DeviceType::Cpu {
-        app.notify_tr("PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
+        app.notify_tr("Mekuri is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
     }
 }
 
@@ -1033,6 +1050,59 @@ fn displays() -> Vec<egui::Rect> {
 /// screen's slides window to the app's window as a tab, and taking the slides full screen to the
 /// projector took the console with them. Each PdfCraft window is a process of its own, so no
 /// tabs PdfCraft makes itself are lost. Called on the main thread, before any window opens.
+/// The `.icns` of each app icon design (assets/app-icon/mekuri/).
+#[cfg(target_os = "macos")]
+fn app_icon_icns(icon: pdfcraft_ui_egui::app_icon::AppIcon) -> &'static [u8] {
+    use pdfcraft_ui_egui::app_icon::AppIcon;
+    match icon {
+        AppIcon::Brush => include_bytes!("../../../assets/app-icon/mekuri/brush.icns"),
+        AppIcon::Seal => include_bytes!("../../../assets/app-icon/mekuri/seal.icns"),
+        AppIcon::Stand => include_bytes!("../../../assets/app-icon/mekuri/stand.icns"),
+        AppIcon::Calendar => include_bytes!("../../../assets/app-icon/mekuri/calendar.icns"),
+        AppIcon::Wordmark => include_bytes!("../../../assets/app-icon/mekuri/wordmark.icns"),
+        AppIcon::Page => include_bytes!("../../../assets/app-icon/mekuri/page.icns"),
+    }
+}
+
+/// Preferences ▸ App icon: the Dock tile shows `icon` while the app runs (the default one is the
+/// bundle's, so the tile is left to it), and, when the user chose it, Mekuri.app takes it as its
+/// custom icon, which Finder and the Dock show when the app isn't running. Only from an app bundle:
+/// `cargo run` leaves no icon on the build folder.
+#[cfg(target_os = "macos")]
+fn show_app_icon(icon: pdfcraft_ui_egui::app_icon::AppIcon, in_finder: bool) {
+    use objc2::AnyThread as _;
+    use objc2_app_kit::{NSApplication, NSImage, NSImageView, NSWorkspace, NSWorkspaceIconCreationOptions};
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let default = icon == pdfcraft_ui_egui::app_icon::AppIcon::default();
+    let data = objc2_foundation::NSData::with_bytes(app_icon_icns(icon));
+    let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else {
+        log::warn!("the {} app icon could not be read", icon.id());
+        return;
+    };
+    let tile = NSApplication::sharedApplication(mtm).dockTile();
+    if default {
+        tile.setContentView(None);
+    } else {
+        let view = NSImageView::imageViewWithImage(&image, mtm);
+        let size = tile.size();
+        view.setFrame(objc2_foundation::NSRect::new(objc2_foundation::NSPoint::new(0.0, 0.0), size));
+        tile.setContentView(Some(&view));
+    }
+    tile.display();
+    if !in_finder {
+        return;
+    }
+    let bundle = objc2_foundation::NSBundle::mainBundle().bundlePath();
+    if !bundle.to_string().ends_with(".app") {
+        return;
+    }
+    // The default icon is the bundle's own: the custom one is removed.
+    let custom = (!default).then_some(&*image);
+    if !NSWorkspace::sharedWorkspace().setIcon_forFile_options(custom, &bundle, NSWorkspaceIconCreationOptions(0)) {
+        log::warn!("Mekuri.app did not take the {} icon (is the app's folder writable?)", icon.id());
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn no_automatic_window_tabs() {
     if let Some(mtm) = objc2::MainThreadMarker::new() {

@@ -6,6 +6,9 @@
 /// The release version from the workspace `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The PdfCraft release Mekuri is based on.
+pub const BASED_ON: &str = "PdfCraft 0.22.0";
+
 /// The compile-time build label, if any.
 pub const LABEL: Option<&str> = option_env!("PDFCRAFT_BUILD_LABEL");
 

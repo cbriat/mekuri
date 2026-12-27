@@ -88,6 +88,7 @@ use theme::{ThemeKind, ThemePreference};
 pub use workflows::ocr_verify::{OcrVerify, Phase};
 
 mod app;
+pub mod app_icon;
 mod frame_guard;
 mod hooks;
 mod persist;
@@ -597,6 +598,12 @@ pub struct PdfCraftApp {
     pub presenter: Option<Box<presenter::Presenter>>,
     /// The presenter screen's settings, kept from one talk to the next in this run.
     pub presenter_settings: presenter::Settings,
+    /// Preferences ▸ App icon (remembered).
+    pub app_icon: app_icon::AppIcon,
+    /// Shows the app icon ([`app_icon::AppIconHook`]): set by the desktop app where it can.
+    pub app_icon_hook: Option<app_icon::AppIconHook>,
+    /// The remembered app icon has been shown since the start.
+    pub(crate) app_icon_shown: bool,
     /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
     pub host_dirty: Option<HostDirtyFn>,
     /// A pending "save changes?" question (closing a dirty tab or quitting).
@@ -880,8 +887,6 @@ pub struct PdfCraftApp {
     pub replace_draft: Option<files::ReplaceDraft>,
     /// The last web link the app asked the system to open (tests and automation).
     pub last_opened_url: Option<String>,
-    /// The home screen's community card was closed; it comes back next launch (not remembered).
-    pub community_card_closed: bool,
     /// A document asked to open this address; the user hasn't answered yet (#90, #91).
     pub pending_link: Option<PendingLink>,
     /// A document just opened asks to be shown in Full Screen mode (`/PageMode /FullScreen`):
