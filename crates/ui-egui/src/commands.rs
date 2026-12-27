@@ -217,6 +217,9 @@ impl PdfCraftApp {
                 self.dialog = Some(Dialog::History);
             }
             "file.word_count" => self.dialog = Some(Dialog::WordCount),
+            "file.library" => self.show_library(),
+            "read.highlight" => self.highlight_selection(),
+            "read.highlights" => self.dialog = Some(Dialog::Highlights),
             "protect.properties" => self.dialog = Some(Dialog::Properties(PropsTab::Security)),
             // A restricted document's security changes once its permissions password is entered.
             "protect.password" | "protect.remove" if self.active_ids().and_then(|(_, id)| self.session.get(id)).is_some_and(|d| d.can_unlock()) => {
@@ -348,6 +351,7 @@ impl PdfCraftApp {
             "view.book_text_larger" => self.set_book_text_size(self.session.book_text_size() + 1.0),
             "view.book_text_smaller" => self.set_book_text_size(self.session.book_text_size() - 1.0),
             "view.book_text_default" => self.set_book_text_size(pdfcraft_engine::DEFAULT_BOOK_TEXT_SIZE),
+            "view.book_spreads" => self.set_book_spreads(!self.book_spreads),
             // The presenter screen shows the slides full screen already.
             "view.full_screen" if self.presenter.is_some() => {}
             "view.full_screen" => {

@@ -104,6 +104,10 @@ pub enum Dialog {
     WordCount,
     /// File ▸ History (`crate::persist::history`).
     History,
+    /// Edit ▸ Highlights… (`crate::persist::highlights`).
+    Highlights,
+    /// File ▸ Library… (`crate::app::library`).
+    Library,
     CreateImages,
     Properties(PropsTab),
     About,

@@ -409,6 +409,9 @@ impl PdfCraftApp {
         // Where the reader left off wins over the file's own initial view and the zoom its
         // viewer preferences open at (#1767).
         self.apply_last_view(self.views.len() - 1);
+        if self.book_spreads && self.session.get(id).is_some_and(|d| d.is_book()) {
+            self.show_book_spreads(self.views.len() - 1);
+        }
         // After all of them, so full screen shows one fitted page and leaving it comes back to them.
         if self.full_screen
             && let Some(view) = self.views.last_mut()
@@ -825,6 +828,13 @@ impl PdfCraftApp {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn open_path_request(&mut self, path: &str, then: Option<&'static str>, display_override: Option<(canvas::PageLayout, bool)>) -> OpenOutcome {
+        // `talk.pdf#src=12:talk.tex`, an editor's forward search (app/synctex.rs). A file named so
+        // is opened as it is.
+        if !std::path::Path::new(path).is_file()
+            && let Some(outcome) = self.open_source_target(path)
+        {
+            return outcome;
+        }
         // `manual.pdf#nameddest=Intro`, as a help system starts a PDF reader (#3425): the file,
         // shown at that destination once open. A path that names a file is never split.
         match pdfcraft_engine::open_parameters::split(path, |p| std::path::Path::new(p).is_file()) {

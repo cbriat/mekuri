@@ -1,3 +1,4 @@
+pub mod highlights;
 pub mod history;
 pub mod last_session;
 pub mod last_view;

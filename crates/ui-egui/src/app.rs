@@ -13,10 +13,13 @@ mod commands;
 mod control;
 mod files;
 mod frame;
+mod highlights;
 mod input;
 mod keys;
+pub(crate) mod library;
 mod links;
 mod prefs;
+pub(crate) mod synctex;
 mod window;
 
 pub(crate) use clipboard::{ObjectClipMark, copy_refused, print_refused};
@@ -215,6 +218,12 @@ impl PdfCraftApp {
             presenter: None,
             presenter_settings: Default::default(),
             app_icon: Default::default(),
+            book_spreads: false,
+            library: Default::default(),
+            source_editor: Default::default(),
+            source_editor_command: String::new(),
+            pending_source: None,
+            highlights: Default::default(),
             app_icon_hook: None,
             app_icon_shown: false,
             host_dirty: None,
@@ -790,6 +799,8 @@ impl PdfCraftApp {
         }
         self.poll_updates();
         self.show_app_icon_at_start(ctx);
+        self.apply_pending_source();
+        self.find_highlights();
         self.poll_print();
         // Shortcuts deferred last frame: the text field has taken that frame's typing since.
         let deferred = std::mem::take(&mut self.deferred_commands);

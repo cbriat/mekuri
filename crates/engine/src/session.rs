@@ -23,6 +23,7 @@ mod books;
 mod editing;
 mod files;
 mod save;
+mod synctex;
 mod view;
 
 #[derive(Default)]
@@ -54,4 +55,7 @@ pub struct Session {
     pub(crate) xfa_time_scale: Option<u32>,
     /// The text size ebooks are laid out at (`None`: [`pdfcraft_ebook::DEFAULT_TEXT_SIZE`]).
     pub(crate) book_text_size: Option<f64>,
+    /// SyncTeX files read, by path, with when they were written (`session/synctex.rs`).
+    pub(crate) synctex:
+        std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (std::time::SystemTime, std::sync::Arc<crate::synctex::SyncTex>)>>,
 }

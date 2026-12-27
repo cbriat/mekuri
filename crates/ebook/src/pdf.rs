@@ -2,14 +2,14 @@
 //! annotations (inside the book, or web and mail addresses), the outline from the book's table of
 //! contents, and its title and authors.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write as _;
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, SaveOptions, Stream, write_full};
 use pdfcraft_fonts::pdf::Metrics;
 
 use crate::book::Book;
-use crate::fonts::Face;
+use crate::fonts::{Face, Faces, SYNTH_BOLD, SYNTH_ITALIC};
 use crate::layout::{Draw, Laid, Target};
 use crate::{EbookError, PAGE};
 
@@ -17,12 +17,12 @@ pub(crate) fn write(mut doc: Document, book: &Book, laid: &Laid) -> Result<Vec<u
     let err = |e: String| EbookError::Layout(e);
     let root = doc.root().ok_or_else(|| err("the new document has no catalog".into()))?;
     let tree = doc.get(root).as_dict().and_then(|d| d.reference(b"Pages")).ok_or_else(|| err("the new document has no page tree".into()))?;
-    let (fonts, fallback) = fonts(&mut doc, laid.uses_fallback)?;
+    let (fonts, embedded) = fonts(&mut doc, &laid.faces, &laid.embedded)?;
     let fonts_ref = doc.add(fonts);
     // Every page's object first, so links can name any of them.
     let page_refs: Vec<ObjRef> = laid.pages.iter().map(|_| doc.add(Object::Null)).collect();
     for (i, page) in laid.pages.iter().enumerate() {
-        let (content, used) = content(&page.draws, fallback.as_ref());
+        let (content, used) = content(&page.draws, &embedded);
         let mut xobjects = Dict::new();
         for image in used {
             if let Some(r) = laid.images.get(image) {
@@ -81,8 +81,8 @@ pub(crate) fn write(mut doc: Document, book: &Book, laid: &Laid) -> Result<Vec<u
     write_full(&doc, &SaveOptions::default()).map_err(|e| err(e.to_string()))
 }
 
-/// The font resources, and the embedded face's metrics when a page uses it.
-fn fonts(doc: &mut Document, embed: bool) -> Result<(Dict, Option<Metrics>), EbookError> {
+/// The font resources, and the metrics of each embedded face pages use (by its program face).
+fn fonts(doc: &mut Document, faces: &Faces, used: &BTreeSet<Face>) -> Result<(Dict, HashMap<Face, Metrics>), EbookError> {
     let mut fonts = Dict::new();
     for face in Face::ALL {
         let Some(std) = face.std14() else { continue };
@@ -91,49 +91,79 @@ fn fonts(doc: &mut Document, embed: bool) -> Result<(Dict, Option<Metrics>), Ebo
         f.set(b"Subtype".to_vec(), Object::name("Type1"));
         f.set(b"BaseFont".to_vec(), Object::name(std.base_font()));
         f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
-        fonts.set(face.resource().as_bytes().to_vec(), Object::Ref(doc.add(f)));
+        fonts.set(face.resource().into_bytes(), Object::Ref(doc.add(f)));
     }
-    if !embed {
-        return Ok((fonts, None));
+    let mut metrics = HashMap::new();
+    for &face in used {
+        let (bytes, family): (&[u8], String) = match face {
+            Face::Fallback => match pdfcraft_fonts::document_latin_fonts(false).into_iter().next() {
+                Some(f) => (f.bytes, f.family.to_string()),
+                None => continue,
+            },
+            Face::Own(i, _) => match faces.programs.get(usize::from(i)) {
+                Some(p) => {
+                    let family: String = p.family.chars().filter(char::is_ascii_alphanumeric).collect();
+                    (&p.bytes, if family.is_empty() { format!("BookFont{i}") } else { family })
+                }
+                None => continue,
+            },
+            _ => continue,
+        };
+        // A face that can't be embedded leaves its text to the standard faces (see `content`).
+        let mut own = Dict::new();
+        let Ok(name) = pdfcraft_fonts::embedding::embed(doc, &mut own, bytes, &family) else { continue };
+        let Some(r) = own.reference(name.as_bytes()) else { continue };
+        if let Some(d) = doc.dict(&Object::Ref(r)) {
+            metrics.insert(face, Metrics::from_dict(doc, &d));
+        }
+        fonts.set(face.resource().into_bytes(), Object::Ref(r));
     }
-    let Some(face) = pdfcraft_fonts::document_latin_fonts(false).into_iter().next() else { return Ok((fonts, None)) };
-    let mut own = Dict::new();
-    let name = pdfcraft_fonts::embedding::embed(doc, &mut own, face.bytes, face.family).map_err(EbookError::Layout)?;
-    let Some(r) = own.reference(name.as_bytes()) else { return Ok((fonts, None)) };
-    let metrics = doc.dict(&Object::Ref(r)).map(|d| Metrics::from_dict(doc, &d));
-    fonts.set(Face::Fallback.resource().as_bytes().to_vec(), Object::Ref(r));
     Ok((fonts, metrics))
 }
 
 /// A page's content stream and the pictures it shows.
-fn content(draws: &[Draw], fallback: Option<&Metrics>) -> (Vec<u8>, BTreeSet<usize>) {
+fn content(draws: &[Draw], embedded: &HashMap<Face, Metrics>) -> (Vec<u8>, BTreeSet<usize>) {
     let mut out: Vec<u8> = Vec::new();
     let mut used = BTreeSet::new();
     let mut in_text = false;
     let mut font: Option<(Face, f64)> = None;
     let mut fill: Option<[f32; 3]> = None;
+    let mut bold_drawn = false;
     for draw in draws {
         match draw {
             Draw::Text { x, y, face, size, text, color } => {
-                let (face, shown) = match shown(*face, text, fallback) {
-                    Some(s) => (*face, s),
+                let (program, shown) = match shown(face.program(), text, embedded) {
+                    Some(s) => (face.program(), s),
                     // A face that can't draw it: the text in Times, `?` where WinAnsi has nothing.
                     None => (Face::Serif, pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(text))),
                 };
+                let synth = if program == face.program() { face.synth() } else { 0 };
                 if !in_text {
                     out.extend_from_slice(b"BT\n");
                     in_text = true;
                 }
-                if font != Some((face, *size)) {
-                    let _ = writeln!(out, "/{} {:.2} Tf", face.resource(), size);
-                    font = Some((face, *size));
+                if font != Some((program, *size)) {
+                    let _ = writeln!(out, "/{} {:.2} Tf", program.resource(), size);
+                    font = Some((program, *size));
                 }
                 let c = color.unwrap_or([0.0, 0.0, 0.0]);
                 if fill != Some(c) {
-                    let _ = writeln!(out, "{:.3} {:.3} {:.3} rg", c[0], c[1], c[2]);
+                    let _ = writeln!(out, "{:.3} {:.3} {:.3} rg {:.3} {:.3} {:.3} RG", c[0], c[1], c[2], c[0], c[1], c[2]);
                     fill = Some(c);
                 }
-                let _ = write!(out, "1 0 0 1 {x:.2} {y:.2} Tm ");
+                // A style the book's font lacks is drawn over it: bold as an outline stroked
+                // with the fill, italic as a slant.
+                let bold = synth & SYNTH_BOLD != 0;
+                if bold != bold_drawn {
+                    if bold {
+                        let _ = writeln!(out, "2 Tr {:.3} w", size * 0.03);
+                    } else {
+                        out.extend_from_slice(b"0 Tr\n");
+                    }
+                    bold_drawn = bold;
+                }
+                let slant = if synth & SYNTH_ITALIC != 0 { 0.2 } else { 0.0 };
+                let _ = write!(out, "1 0 {slant} 1 {x:.2} {y:.2} Tm ");
                 out.extend_from_slice(&shown);
                 out.extend_from_slice(b" Tj\n");
             }
@@ -161,11 +191,11 @@ fn content(draws: &[Draw], fallback: Option<&Metrics>) -> (Vec<u8>, BTreeSet<usi
 }
 
 /// The string operand showing `text` in `face`, or `None` when the face can't draw it.
-fn shown(face: Face, text: &str, fallback: Option<&Metrics>) -> Option<Vec<u8>> {
+fn shown(face: Face, text: &str, embedded: &HashMap<Face, Metrics>) -> Option<Vec<u8>> {
     if face.std14().is_some() {
         return Some(pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(text)));
     }
-    let codes = fallback?.encode(text)?;
+    let codes = embedded.get(&face)?.encode(text)?;
     let mut out = Vec::with_capacity(codes.len() * 2 + 2);
     out.push(b'<');
     for b in codes {

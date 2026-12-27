@@ -79,9 +79,13 @@ fn every_registered_command_is_implemented() {
         app.set_option("language", "en").unwrap();
         if spec.id.starts_with("form.") || spec.id == "comment.flatten" {
             app.open_bytes("form.pdf", None, include_bytes!("../data/form.pdf").to_vec()).unwrap();
-        } else if spec.id.starts_with("view.book_text_") {
-            // Only an ebook is laid out at a text size.
-            app.open_bytes("book.epub", None, super::epub::book()).unwrap();
+        } else if spec.id.starts_with("view.book_text_") || spec.id.starts_with("read.") {
+            // Only an ebook is laid out at a text size, and highlights are kept beside its file.
+            let folder = std::env::temp_dir().join(format!("mekuri-cmd-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = folder.join(format!("{}.epub", spec.id));
+            std::fs::write(&file, super::epub::book()).unwrap();
+            app.open_bytes("book.epub", Some(file.to_string_lossy().into_owned()), super::epub::book()).unwrap();
         } else if spec.id == "protect.unlock" {
             // Only a permissions password: opens restricted, and can be unlocked.
             let mut doc = pdfcraft_cos::Document::open(std::sync::Arc::new(fixture(3))).unwrap();
@@ -187,6 +191,7 @@ fn every_registered_command_is_implemented() {
         app.pick_override = Some(Vec::new());
         assert!(app.execute(spec.id), "{} is registered but not implemented (or wrongly disabled)", spec.id);
     }
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("mekuri-cmd-{}", std::process::id())));
 }
 
 #[test]

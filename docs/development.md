@@ -182,9 +182,59 @@ after `prepare.rs` inlines linked stylesheets, makes `id`s into link targets, tu
 pictures and drops what reading systems hide (page lists, landmarks, `hidden`). `layout.rs` sets it in
 the standard Times and Courier faces (Inter for letters WinAnsiEncoding lacks), `pdf.rs` writes links
 and the outline. The engine lays EPUB bytes out wherever a document opens (`prepare_open`) and keeps
-the book in `Document::book`; the document is read-only like DjVu. View ▸ Book text size
+the book in `Document::book`; the document is read-only like DjVu. View ▸ Books ▸ text size
 (`view.book_text_*`, `set_option book_text_size`) lays open books out again; the size is saved with
-the preferences. To look at a layout: `cargo run --release -p pdfcraft-ebook --example epub_pages --
+the preferences, as is View ▸ Books ▸ Show books as two-page spreads (`view.book_spreads`,
+`set_option book_spreads true|false`).
+
+Typesetting: English words are hyphenated at line ends with craft-text's bundled dictionary and
+patterns (public domain and CC0); no other language's patterns are compiled in, because hypher's
+pattern licences (LPPL, MPL and others) are not all on the allowlist, so a book in another language
+is not hyphenated. `font_faces.rs` reads the stylesheets' `@font-face` rules and the font files
+they name (EPUB font obfuscation, IDPF and Adobe, undone); `fonts::Faces` holds those that
+`pdfcraft_fonts::embedding` can embed (TrueType or OpenType that allow it; WOFF is not read), and
+styles a font lacks are drawn over it (bold stroked, italic slanted). Chinese, Japanese and Korean
+text breaks between letters, not before closing marks and small kana; its letters are drawn with a
+craft-fonts face, so only a build with `CRAFT_FONTS_DIR` (or a book carrying its own CJK font)
+shows them: otherwise they are measured as full-width letters and drawn as `?`.
+
+## Highlights in books and DjVu
+
+Edit ▸ Highlight selection (`read.highlight`) and Edit ▸ Highlights… (`read.highlights`) work on
+documents read as they are (ebooks, DjVu) that have a file. `persist/highlights.rs` keeps each
+highlight as its quote with some text before and after, its page and the page count then, in
+`<file>.highlights.json`; `app/highlights.rs` finds them again on the pages shown (the best context
+match near the page expected), so they survive a new layout at another text size. Export writes
+`<file>.highlights.md`.
+
+## SyncTeX
+
+`crates/engine/src/synctex.rs` reads `<pdf>.synctex.gz` (or `.synctex`) beside the PDF: records of
+boxes per page, in sp from the page's top-left. ⌘-click on a page (Select or Hand tool) looks up the
+closest record and opens its source line in the editor chosen in Preferences ▸ LaTeX
+(`set_option source_editor automatic|vscode|zed|texstudio|custom`, `set_option
+source_editor_command '<cmd> {file} {line}'`). Forward search: opening `file.pdf#src=LINE:SOURCE`
+(the app's argument, or a peer hand-off to the window already open on macOS) shows the place that
+line made and flashes it.
+
+## Library
+
+`crates/engine/src/library.rs` scans the library folders (hidden folders skipped, at most 50,000
+files) and keeps an index in the per-user data folder (`…/Mekuri/Library`): `index.tsv` (path,
+size, time changed, title, pages), `covers/<key>.png` and `text/<key>.txt` (the pages' text,
+separated by form feeds), `<key>` a hash of the path. A file whose size or time changed is indexed
+again; one gone from the folders leaves the index. Search folds case and white space and reads the
+text files. File ▸ Library… (`file.library`) brings the index up to date on a thread of its own;
+`set_option library_folders <paths as in PATH>` and `set_option library_index <folder>` set the
+folders and the index folder from automation. The folders are saved with the preferences.
+
+## Presenter aids and rehearsal
+
+`presenter/aids.rs`: the laser, pen strokes and zoom region are kept as fractions of the slide, so
+the console's slide and the audience's agree, and drawn over the slides window after the page (the
+zoom from the page's raster). `presenter/rehearsal.rs`: Rehearse counts the time on each slide while
+the timer runs and writes `<pdf>.rehearsal.json` (pages from 1) when it stops or the talk ends; the
+console shows each slide's time against it, and ahead or behind. To look at a layout: `cargo run --release -p pdfcraft-ebook --example epub_pages --
 book.epub out-dir 11 1 2 3` writes the PDF and those pages as PNG.
 
 ## DjVu documents

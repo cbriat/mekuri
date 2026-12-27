@@ -18,7 +18,14 @@ craft-epub = { git = "https://github.com/storytold/craft-libs", version = "0.1.0
 craft-html = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3", features = ["flow"] }
 craft-flow = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3" }
+# Hyphenation: English only (the bundled public-domain dictionary and CC0 patterns); no language
+# feature is on, so no other pattern data (whose licences vary) is compiled in.
+craft-text = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "e2dc681a3", default-features = false, features = ["hyphen"] }
 thiserror = { workspace = true }
+# Advances and coverage of the book's own fonts; already in the tree through pdfcraft-fonts.
+skrifa = "0.44"
+# EPUB font obfuscation keys (the IDPF algorithm's SHA-1); already in the tree through pdfcraft-sign.
+sha1 = "0.11"
 # Older Kindle books are written in Windows-1252; already in the graph through pdfcraft-create.
 encoding_rs = "0.8"
 

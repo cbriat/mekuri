@@ -111,6 +111,7 @@ const FILE: &[&str] = &[
     "file.open",
     "file.open_recent",
     "file.history",
+    "file.library",
     "file.pin_folder",
     SEP,
     "page.combine",
@@ -154,6 +155,9 @@ const EDIT: &[&str] = &[
     "edit.column_select",
     "edit.snapshot",
     SEP,
+    "read.highlight",
+    "read.highlights",
+    SEP,
     "edit.attach",
     "form.clear",
     SEP,
@@ -176,7 +180,7 @@ const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.d
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
 const MODES: &[&str] = &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
-const BOOK_TEXT: &[&str] = &["view.book_text_larger", "view.book_text_smaller", "view.book_text_default"];
+const BOOK_TEXT: &[&str] = &["view.book_text_larger", "view.book_text_smaller", "view.book_text_default", SEP, "view.book_spreads"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
@@ -363,7 +367,7 @@ impl PdfCraftApp {
         view.extend(list(PANE_COMMANDS, &mut used));
         view.push(Node::Separator);
         view.extend(list(MODES, &mut used));
-        view.push(Node::submenu(tl!("Book text size"), list(BOOK_TEXT, &mut used)));
+        view.push(Node::submenu(tl!("Books"), list(BOOK_TEXT, &mut used)));
         view.push(Node::submenu(tl!("Display theme"), list(THEMES, &mut used)));
         view.push(Node::Separator);
         view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used, mac)));
@@ -523,6 +527,7 @@ impl PdfCraftApp {
             "view.continuous" => Some(view.is_some_and(|v| v.continuous())),
             "view.page_gaps" => Some(view.is_some_and(|v| v.show_page_gaps)),
             "view.layout.cover" => Some(view.is_some_and(|v| v.cover)),
+            "view.book_spreads" => Some(self.book_spreads),
             "view.full_screen" => Some(self.full_screen),
             "view.presenter" => Some(self.presenter.is_some()),
             "view.read_mode" => Some(self.mode == crate::Mode::Read),

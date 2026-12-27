@@ -177,6 +177,37 @@ impl Peers {
     }
 }
 
+/// Hand `files` to the Mekuri window that had focus last, from a launch that has no window of its
+/// own yet (an editor's forward search, `file.pdf#src=…`). `true` when one took them.
+#[cfg(unix)]
+pub fn hand_to_latest(files: &[String]) -> bool {
+    let Some(dir) = folder() else { return false };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return false };
+    let mut windows: Vec<(u32, Place)> = entries
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            if path.extension()? != "json" {
+                return None;
+            }
+            let pid: u32 = path.file_stem()?.to_str()?.parse().ok()?;
+            Some((pid, Place::from_json(&std::fs::read_to_string(&path).ok()?)?))
+        })
+        .collect();
+    // Shown windows before minimized ones, the most recently used first.
+    windows.sort_by_key(|(_, p)| (p.minimized, std::cmp::Reverse(p.active)));
+    let request = crate::single_instance::request(files, false);
+    for (pid, _) in windows {
+        match send(&dir.join(format!("{pid}.sock")), &request) {
+            Ok(()) => return true,
+            Err(e) => {
+                log::info!("window peers: window {pid} didn't answer ({e}); forgetting it");
+                forget(&dir, pid);
+            }
+        }
+    }
+    false
+}
+
 impl Drop for Peers {
     fn drop(&mut self) {
         forget(&self.dir, self.pid);

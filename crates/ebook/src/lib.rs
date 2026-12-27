@@ -5,11 +5,14 @@
 //!
 //! - [`book`] reads the package (`craft-epub`), each page's XHTML with its stylesheets
 //!   ([`prepare`]) into the flow model (`craft-html`), its pictures and its table of contents.
-//! - [`layout`] sets the flow on paperback pages: Times for the text, Courier for code, Inter for
-//!   letters WinAnsiEncoding lacks; headings, lists, quotes, tables, pictures and notes.
+//! - [`layout`] sets the flow on paperback pages: the book's own fonts where its stylesheets name
+//!   them, else Times for the text and Courier for code; Inter for letters WinAnsiEncoding lacks,
+//!   a CJK face for Chinese and Japanese when the build has one; English words hyphenated at line
+//!   ends; headings, lists, quotes, tables, pictures and notes.
 //! - [`pdf`] writes the pages, their links and the outline as an in-memory PDF.
 
 mod book;
+mod font_faces;
 mod fonts;
 mod layout;
 mod mobi;
@@ -86,8 +89,9 @@ pub fn format_name(bytes: &[u8]) -> &'static str {
 
 /// The ebook in `bytes` (EPUB or Kindle) laid out on [`PAGE`]s, as PDF bytes.
 pub fn ebook_to_pdf(bytes: &[u8], settings: &Settings) -> Result<Vec<u8>, EbookError> {
-    let book = if is_kindle(bytes) { mobi::read(bytes)? } else { book::read(bytes)? };
+    let mut book = if is_kindle(bytes) { mobi::read(bytes)? } else { book::read(bytes)? };
+    let faces = fonts::Faces::new(std::mem::take(&mut book.fonts), book.language.as_deref());
     let mut doc = pdfcraft_cos::Document::new_empty();
-    let laid = layout::lay_out(&book, settings.size(), &mut doc)?;
+    let laid = layout::lay_out(&book, faces, settings.size(), &mut doc)?;
     pdf::write(doc, &book, &laid)
 }

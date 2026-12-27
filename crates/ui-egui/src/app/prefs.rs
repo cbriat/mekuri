@@ -105,7 +105,11 @@ impl PdfCraftApp {
             "pinned_folders_collapsed": self.pinned.collapsed,
             "theme": self.theme_preference,
             "app_icon": self.app_icon,
+            "source_editor": self.source_editor,
+            "source_editor_command": self.source_editor_command,
             "book_text_size": self.session.book_text_size(),
+            "book_spreads": self.book_spreads,
+            "library_folders": self.library.folders,
             "scroll_speed": self.scroll_speed,
             "invert_middle_drag": self.invert_middle_drag,
             "animation_effects": self.animation_effects,
@@ -274,6 +278,18 @@ impl PdfCraftApp {
         }
         if let Some(size) = v["book_text_size"].as_f64() {
             self.session.set_book_text_size(size);
+        }
+        if let Some(on) = v["book_spreads"].as_bool() {
+            self.book_spreads = on;
+        }
+        if let Ok(folders) = serde_json::from_value::<Vec<std::path::PathBuf>>(v["library_folders"].clone()) {
+            self.library.folders = folders;
+        }
+        if let Ok(editor) = serde_json::from_value(v["source_editor"].clone()) {
+            self.source_editor = editor;
+        }
+        if let Some(command) = v["source_editor_command"].as_str() {
+            self.source_editor_command = command.to_string();
         }
         // Restored before the window shows it (`show_app_icon_at_start`), so not `set_app_icon`.
         if let Ok(icon) = serde_json::from_value::<crate::app_icon::AppIcon>(v["app_icon"].clone()) {

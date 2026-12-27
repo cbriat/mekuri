@@ -537,6 +537,12 @@ pub(crate) fn preferences_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tok
     });
     ui.add_space(12.0);
 
+    // Card: LaTeX (SyncTeX)
+    preference_card(ui, t, "LaTeX", Some("code-xml"), &mut ctx, |ui, ctx| {
+        card_latex(ui, app, t, ctx);
+    });
+    ui.add_space(12.0);
+
     // Card 6: JavaScript
     let title6 = "JavaScript";
     preference_card(ui, t, title6, Some("code-xml"), &mut ctx, |ui, ctx| {
@@ -554,6 +560,28 @@ pub(crate) fn preferences_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tok
         ui.data_mut(|d| d.insert_temp(matches_id, ctx.total_matches));
         ui.ctx().request_repaint();
     }
+}
+
+/// The LaTeX card: the editor a ⌘-clicked page opens its source line in (SyncTeX).
+fn card_latex(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut PrefSearchContext) {
+    use crate::app::synctex::SourceEditor;
+    let click = if cfg!(target_os = "macos") { "⌘-click" } else { "Ctrl-click" };
+    ctx.label_primary(ui, &crate::i18n::fmt(tl!("{click} on a page opens the LaTeX source line that made it, in:"), &[("click", click)]), t);
+    let options: Vec<(SourceEditor, &str)> = SourceEditor::ALL.iter().map(|e| (*e, tl!(e.label()))).collect();
+    ctx.pill_choice(ui, t, &mut app.source_editor, &options);
+    if app.source_editor == SourceEditor::Custom {
+        ui.horizontal(|ui| {
+            ui.label(tl!("Command"));
+            let edit = ui.add(egui::TextEdit::singleline(&mut app.source_editor_command).hint_text("subl {file}:{line}").desired_width(320.0));
+            edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Command")));
+        });
+        ctx.label_secondary(ui, tl!("{file} and {line} are replaced by the source file and its line."), t);
+    }
+    ctx.label_secondary(
+        ui,
+        tl!("The PDF needs its SyncTeX file beside it: build with pdflatex -synctex=1 (latexmk and most editors do). For the other way, have your editor open the PDF as file.pdf#src=LINE:source.tex with Mekuri."),
+        t,
+    );
 }
 
 /// Content for Card 1: General & Interface

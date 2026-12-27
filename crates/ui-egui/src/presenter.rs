@@ -9,7 +9,12 @@
 //! notes on one half (LaTeX Beamer's notes on a second screen), shows its slide half to the
 //! audience and its notes half in the console.
 //!
-//! Speaker notes are plain text kept beside the PDF ([`crate::persist::notes`]).
+//! Speaker notes are plain text kept beside the PDF ([`crate::persist::notes`]), and so are a
+//! rehearsal's timings ([`rehearsal`]). The presenter points, draws and zooms on the slides from
+//! the console ([`aids`]).
+
+pub mod aids;
+pub mod rehearsal;
 
 use std::path::Path;
 
@@ -19,6 +24,8 @@ use crate::canvas::{self, PageLayout};
 use crate::persist::notes::{SpeakerNotes, notes_path};
 use crate::theme::{self, Tokens};
 use crate::{DocId, PdfCraftApp, QuickTool};
+use aids::{Aid, Aids};
+use rehearsal::{Recording, Rehearsal, rehearsal_path};
 
 /// A page at least this many times as wide as it is tall holds a slide and its notes side by side:
 /// wider than any slide format (16:9 is 1.78), narrower than two 4:3 slides side by side (2.67).
@@ -76,12 +83,14 @@ pub struct Settings {
     pub notes_size: f32,
     /// The talk's length, for the time left; 0 for none.
     pub talk_minutes: u32,
+    /// The time left shows a warning from this many minutes before the end; 0 for none.
+    pub warn_minutes: u32,
     pub notes_half: NotesHalf,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { notes_size: 20.0, talk_minutes: 0, notes_half: NotesHalf::Auto }
+        Self { notes_size: 20.0, talk_minutes: 0, warn_minutes: 2, notes_half: NotesHalf::Auto }
     }
 }
 
@@ -121,8 +130,16 @@ pub struct Presenter {
     checked_at: f64,
     /// This frame's time.
     now: f64,
+    /// Last frame's time, for counting a rehearsal.
+    last_tick: f64,
     /// Asked to end this frame.
     end: bool,
+    /// The laser pointer, pen and zoom.
+    pub aids: Aids,
+    /// The timings of the last rehearsal of this talk.
+    pub rehearsed: Rehearsal,
+    /// The time counted on each slide while rehearsing.
+    pub recording: Option<Recording>,
 }
 
 impl Presenter {
@@ -159,6 +176,25 @@ impl Presenter {
 
     fn toggle_cover(&mut self, cover: Cover) {
         self.cover = if self.cover == cover { Cover::None } else { cover };
+    }
+
+    /// Starts rehearsing (the timer from zero, each slide's time counted), or stops and keeps
+    /// the timings. Returns what to tell the presenter when it stopped.
+    pub fn toggle_rehearsal(&mut self) -> Option<Result<f64, String>> {
+        match self.recording.take() {
+            Some(rec) => {
+                let total: f64 = rec.seconds.values().sum();
+                Some(self.rehearsed.replace(rec.seconds).map(|()| total))
+            }
+            None => {
+                self.recording = Some(Recording::default());
+                self.reset_timer();
+                if self.paused() {
+                    self.toggle_pause();
+                }
+                None
+            }
+        }
     }
 }
 
@@ -201,8 +237,9 @@ impl PdfCraftApp {
                 None => self.apply_full_screen(false),
             }
         }
-        let notes =
-            self.session.get(id).and_then(|d| d.path.clone()).map_or_else(SpeakerNotes::default, |p| SpeakerNotes::open(notes_path(Path::new(&p))));
+        let path = self.session.get(id).and_then(|d| d.path.clone());
+        let notes = path.as_ref().map_or_else(SpeakerNotes::default, |p| SpeakerNotes::open(notes_path(Path::new(p))));
+        let rehearsed = path.as_ref().map_or_else(Rehearsal::default, |p| Rehearsal::open(rehearsal_path(Path::new(p))));
         let now = self.ctx.as_ref().map_or(0.0, |c| c.input(|i| i.time));
         let display = self.audience_display_now();
         let Some(view) = self.views.get_mut(index) else { return };
@@ -231,7 +268,11 @@ impl PdfCraftApp {
             edited_at: None,
             checked_at: now,
             now,
+            last_tick: now,
             end: false,
+            aids: Aids::default(),
+            rehearsed,
+            recording: None,
         }));
     }
 
@@ -239,6 +280,10 @@ impl PdfCraftApp {
     /// display comes back, at the page reached.
     pub fn stop_presenter(&mut self) {
         let Some(mut p) = self.presenter.take() else { return };
+        if p.recording.is_some() {
+            let done = p.toggle_rehearsal();
+            self.rehearsal_done(done);
+        }
         if let Err(e) = p.notes.save() {
             self.notify_fmt("Couldn't save the speaker notes: {e}", &[("e", &e)]);
         }
@@ -246,6 +291,15 @@ impl PdfCraftApp {
         if let Some(view) = self.views.iter_mut().find(|v| v.id == p.doc) {
             view.leave_presentation();
             view.full_screen_fill = p.fill;
+        }
+    }
+
+    /// Tells the presenter a rehearsal's timings were kept, or why they couldn't be.
+    fn rehearsal_done(&mut self, done: Option<Result<f64, String>>) {
+        match done {
+            Some(Ok(total)) => self.notify_fmt("Rehearsal timings kept: {total} in all", &[("total", &clock_text(total))]),
+            Some(Err(e)) => self.notify_fmt("Couldn't save the rehearsal timings: {e}", &[("e", &e)]),
+            None => {}
         }
     }
 
@@ -351,16 +405,42 @@ pub(crate) fn keys(app: &mut PdfCraftApp, ctx: &egui::Context) {
     if take(Key::G) {
         p.grid = !p.grid;
     }
+    if take(Key::L) {
+        p.aids.toggle(Aid::Laser);
+    }
+    if take(Key::D) {
+        p.aids.toggle(Aid::Pen);
+    }
+    if take(Key::Z) {
+        if p.aids.zoom.is_some() {
+            p.aids.zoom = None;
+        }
+        p.aids.toggle(Aid::Zoom);
+    }
+    if take(Key::E) {
+        p.aids.erase(view.current);
+    }
+    let mut rehearsal = None;
+    if take(Key::R) {
+        rehearsal = Some(p.toggle_rehearsal());
+    }
     if take(Key::Escape) {
         if p.grid {
             p.grid = false;
         } else if !p.typed.is_empty() {
             p.typed.clear();
+        } else if p.aids.zoom.is_some() {
+            p.aids.zoom = None;
+        } else if p.aids.aid != Aid::None {
+            p.aids.toggle(p.aids.aid);
         } else if p.cover != Cover::None {
             p.cover = Cover::None;
         } else {
             p.end = true;
         }
+    }
+    if let Some(done) = rehearsal {
+        app.rehearsal_done(done);
     }
 }
 
@@ -397,9 +477,18 @@ fn tick(app: &mut PdfCraftApp, index: usize, now: f64) {
     let current = app.views[index].current;
     let Some(p) = app.presenter.as_mut() else { return };
     p.now = now;
+    // A rehearsal counts the time on the slide that was shown, while the timer runs.
+    let dt = now - p.last_tick;
+    p.last_tick = now;
+    if !p.paused()
+        && let Some(rec) = p.recording.as_mut()
+    {
+        rec.add(p.slide, dt.min(5.0));
+    }
     if p.slide != current {
         p.slide = current;
         p.slide_since = now;
+        p.aids.laser = None;
     }
     if p.edited_at.is_some_and(|t| now - t >= SAVE_AFTER) {
         p.edited_at = None;
@@ -464,6 +553,21 @@ fn slides_window(app: &mut PdfCraftApp, index: usize, ctx: &egui::Context) {
                     });
                 }
                 None => canvas::document_area(app, index, ui),
+            }
+            // The laser, the drawing and the zoom, over the slide.
+            if cover == Cover::None
+                && let Some(p) = app.presenter.as_ref()
+                && let Some(view) = app.views.get(index)
+                && p.aids.shows_on(view.current)
+                && let Some(page_rect) = view.page_screen_rect(view.current)
+            {
+                let (slide, uv) = match half.map(|(side, ..)| side) {
+                    Some(Side::Right) => (page_rect.split_left_right_at_fraction(0.5).0, Rect::from_min_max(pos2(0.0, 0.0), pos2(0.5, 1.0))),
+                    Some(Side::Left) => (page_rect.split_left_right_at_fraction(0.5).1, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0))),
+                    None => (page_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
+                };
+                let texture = view.page_raster(view.current).map(|t| (t, uv));
+                aids::audience(ui.painter(), &p.aids, view.current, screen, slide, texture);
             }
             // Covered, the page is still drawn underneath, so the console can turn pages meanwhile.
             let fill = match cover {
@@ -563,13 +667,36 @@ fn top_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             });
         });
         ui.add_space(24.0);
-        timer(ui, t, tl!("This slide"), &clock_text(p.slide_elapsed()), t.text);
+        // This slide's time, against the time rehearsed on it.
+        let planned = p.rehearsed.on(p.slide).filter(|_| p.recording.is_none());
+        let over_slide = planned.is_some_and(|s| p.slide_elapsed() > s * 1.25 + 5.0);
+        let this = match planned {
+            Some(s) => format!("{} / {}", clock_text(p.slide_elapsed()), clock_text(s)),
+            None => clock_text(p.slide_elapsed()),
+        };
+        timer(ui, t, tl!("This slide"), &this, if over_slide { ui.visuals().warn_fg_color } else { t.text });
+        // Ahead or behind the rehearsal: where the talk should be by the end of this slide.
+        if p.recording.is_none() && !p.rehearsed.is_empty() {
+            let due = p.rehearsed.before(p.slide) + p.rehearsed.on(p.slide).unwrap_or(0.0).min(p.slide_elapsed());
+            let lag = p.elapsed() - due;
+            if lag >= 0.0 {
+                timer(ui, t, tl!("Behind rehearsal"), &clock_text(lag), if lag > 30.0 { ui.visuals().warn_fg_color } else { t.text });
+            } else {
+                timer(ui, t, tl!("Ahead of rehearsal"), &clock_text(-lag), t.text);
+            }
+        }
+        if p.recording.is_some() {
+            timer(ui, t, tl!("Rehearsing"), &clock_text(p.elapsed()), ui.visuals().error_fg_color);
+        }
         if settings.talk_minutes > 0 {
             let left = f64::from(settings.talk_minutes) * 60.0 - p.elapsed();
+            let warn = settings.warn_minutes > 0 && left <= f64::from(settings.warn_minutes) * 60.0;
             if left >= 0.0 {
-                timer(ui, t, tl!("Time left"), &clock_text(left), t.text);
+                // Near the end the time left turns to a warning, and says so in words too.
+                let caption = if warn { tl!("Time left — wrap up") } else { tl!("Time left") };
+                timer(ui, t, caption, &clock_text(left), if warn { ui.visuals().warn_fg_color } else { t.text });
             } else {
-                timer(ui, t, tl!("Over by"), &clock_text(-left), ui.visuals().warn_fg_color);
+                timer(ui, t, tl!("Over by"), &clock_text(-left), ui.visuals().error_fg_color);
             }
         }
         ui.vertical(|ui| {
@@ -580,6 +707,16 @@ fn top_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             });
             ui.add(field).on_hover_text(tl!("The talk's length, for the time left (0 for none)"));
         });
+        if settings.talk_minutes > 0 {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(tl!("Warn before the end")).font(theme::medium(12.0)).color(t.text_muted));
+                ui.add_space(6.0);
+                let field = egui::DragValue::new(&mut settings.warn_minutes).range(0..=60).custom_formatter(|n, _| {
+                    if n < 0.5 { tl!("off").to_string() } else { crate::i18n::fmt(tl!("{n} min"), &[("n", &format!("{n:.0}"))]) }
+                });
+                ui.add(field).on_hover_text(tl!("The time left turns to a warning this long before the end (0 for none)"));
+            });
+        }
         // The clock at the right edge.
         ui.add_space((ui.available_width() - 110.0).max(24.0));
         ui.vertical(|ui| {
@@ -648,6 +785,11 @@ fn slides_and_notes(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, body
     let label = pages.get(current).map_or_else(String::new, |p| p.label.clone());
     let name = crate::i18n::fmt(tl!("Current slide, {label}"), &[("label", &label)]);
     let drawn = paint_page(ui, view, page, current, current_area, slide_half(notes_side), &name);
+    if let Some(p) = app.presenter.as_mut()
+        && p.cover == Cover::None
+    {
+        aids::console(ui, &mut p.aids, current, drawn);
+    }
     if app.presenter.as_ref().is_some_and(|p| p.cover != Cover::None) {
         let text = if app.presenter.as_ref().is_some_and(|p| p.cover == Cover::Black) {
             tl!("The audience sees a black screen (B to show the slide)")
@@ -708,6 +850,11 @@ fn notes_editor(app: &mut PdfCraftApp, ui: &mut egui::Ui, labels: &[String], pag
             if ui.add_enabled(settings.notes_size > 10.0, egui::Button::new("A−")).on_hover_text(tl!("Smaller notes")).clicked() {
                 settings.notes_size = (settings.notes_size - 2.0).max(10.0);
             }
+            if let Some(seconds) = p.rehearsed.on(page) {
+                let text = crate::i18n::fmt(tl!("Rehearsed: {time}"), &[("time", &clock_text(seconds))]);
+                ui.label(egui::RichText::new(text).color(t.text_muted))
+                    .on_hover_text(tl!("The time this slide took when the talk was last rehearsed"));
+            }
             if let Some(e) = &p.notes.error {
                 ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Notes not saved: {e}"), &[("e", e)])).color(ui.visuals().warn_fg_color));
             } else if p.notes.file().is_none() {
@@ -738,6 +885,7 @@ fn grid(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, t: &Tokens) {
     let Some(document) = app.session.get(doc) else { return };
     let pages = &document.info.pages;
     let notes_half = app.presenter_settings.notes_half;
+    let rehearsed = app.presenter.as_ref().map(|p| p.rehearsed.clone()).unwrap_or_default();
     let view = &mut app.views[index];
     let mut picked = None;
     ui.label(egui::RichText::new(tl!("Go to a slide (Esc to close)")).font(theme::medium(14.0)).color(t.text_muted));
@@ -768,13 +916,12 @@ fn grid(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, t: &Tokens) {
                     };
                     ui.painter().image(tex, r, uv, Color32::WHITE);
                 }
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y - 13.0),
-                    egui::Align2::CENTER_CENTER,
-                    &page.label,
-                    theme::medium(12.0),
-                    t.text_muted,
-                );
+                // The slide's label, and the time it took when rehearsed.
+                let caption = match rehearsed.on(i) {
+                    Some(seconds) => format!("{}  ·  {}", page.label, clock_text(seconds)),
+                    None => page.label.clone(),
+                };
+                ui.painter().text(pos2(rect.center().x, rect.max.y - 13.0), egui::Align2::CENTER_CENTER, caption, theme::medium(12.0), t.text_muted);
                 if theme::hand(resp).clicked() {
                     picked = Some(i);
                 }
@@ -814,6 +961,46 @@ fn bottom_bar(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     }
     if ui.selectable_label(p.cover == Cover::White, tl!("White screen")).on_hover_text(tl!("Hide the slide from the audience (W)")).clicked() {
         p.toggle_cover(Cover::White);
+    }
+    ui.separator();
+    if ui
+        .selectable_label(p.aids.aid == Aid::Laser, tl!("Laser"))
+        .on_hover_text(tl!("Point at the slide with a red dot the audience sees (L)"))
+        .clicked()
+    {
+        p.aids.toggle(Aid::Laser);
+    }
+    if ui.selectable_label(p.aids.aid == Aid::Pen, tl!("Pen")).on_hover_text(tl!("Draw on the slide; the audience sees it (D)")).clicked() {
+        p.aids.toggle(Aid::Pen);
+    }
+    if p.aids.ink.get(&view.current).is_some_and(|s| !s.is_empty())
+        && ui.button(tl!("Erase")).on_hover_text(tl!("Erase the drawing on this slide (E)")).clicked()
+    {
+        p.aids.erase(view.current);
+    }
+    let zoomed = p.aids.zoom.is_some();
+    if ui
+        .selectable_label(p.aids.aid == Aid::Zoom || zoomed, tl!("Zoom"))
+        .on_hover_text(tl!("Drag over the slide to show the audience that part enlarged (Z; Esc goes back)"))
+        .clicked()
+    {
+        if zoomed {
+            p.aids.zoom = None;
+            if p.aids.aid == Aid::Zoom {
+                p.aids.toggle(Aid::Zoom);
+            }
+        } else {
+            p.aids.toggle(Aid::Zoom);
+        }
+    }
+    ui.separator();
+    let mut rehearsal = None;
+    if ui
+        .selectable_label(p.recording.is_some(), tl!("Rehearse"))
+        .on_hover_text(tl!("Time each slide from the start; stop to keep the timings beside the PDF (R)"))
+        .clicked()
+    {
+        rehearsal = Some(p.toggle_rehearsal());
     }
     ui.separator();
     let mut swap = false;
@@ -858,6 +1045,9 @@ fn bottom_bar(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     });
     if swap {
         app.swap_presenter_displays();
+    }
+    if let Some(done) = rehearsal {
+        app.rehearsal_done(done);
     }
 }
 

@@ -258,3 +258,112 @@ fn an_update_offer_waits_for_the_end_of_the_talk() {
     assert!(h.query_by_label_contains("is available").is_some(), "the offer comes back after the talk");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Presses and drags the primary button from `from` to `to`.
+fn drag(h: &mut Harness<'static, PdfCraftApp>, from: egui::Pos2, to: egui::Pos2) {
+    use egui::{Event, Modifiers, PointerButton};
+    h.hover_at(from);
+    h.run_steps(1);
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run_steps(1);
+    for k in 1..=4 {
+        h.hover_at(from + (to - from) * (k as f32 / 4.0));
+        h.run_steps(1);
+    }
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+}
+
+#[test]
+fn the_laser_pen_and_zoom_work_from_the_consoles_slide() {
+    use pdfcraft_ui_egui::presenter::aids::Aid;
+    let dir = folder("aids");
+    let mut h = harness(&dir, pdf_pages(3));
+    present(&mut h);
+    let slide = h.get_by_label("Current slide, 1").rect();
+    let aids = |h: &Harness<'static, PdfCraftApp>| {
+        let p = h.state().presenter.as_ref().unwrap();
+        (p.aids.aid, p.aids.laser, p.aids.ink.get(&0).map_or(0, Vec::len), p.aids.zoom)
+    };
+
+    // L: the laser follows the pointer over the slide, as a place on the slide.
+    h.key_press(egui::Key::L);
+    h.hover_at(slide.left_top() + slide.size() * egui::vec2(0.25, 0.75));
+    h.run_steps(2);
+    let (aid, laser, ..) = aids(&h);
+    assert_eq!(aid, Aid::Laser);
+    let laser = laser.expect("the laser is on the slide");
+    assert!(laser.x < 0.5 && laser.y > 0.5, "left and low, where the pointer is: {laser:?}");
+    h.hover_at(slide.right_bottom() + egui::vec2(40.0, 40.0));
+    h.run_steps(2);
+    assert!(aids(&h).1.is_none(), "off the slide, no laser");
+
+    // D: the pen draws a stroke; E erases it.
+    h.key_press(egui::Key::D);
+    h.run_steps(1);
+    drag(&mut h, slide.left_top() + slide.size() * 0.3, slide.left_top() + slide.size() * 0.6);
+    assert_eq!(aids(&h).2, 1, "one stroke on the first slide");
+    h.get_by_label("Erase").click();
+    h.run_steps(2);
+    assert_eq!(aids(&h).2, 0, "erased");
+
+    // Z: a region dragged out is what the audience sees enlarged; Esc gives the slide back.
+    h.key_press(egui::Key::Z);
+    h.run_steps(1);
+    drag(&mut h, slide.left_top() + slide.size() * 0.1, slide.left_top() + slide.size() * 0.4);
+    let (_, _, _, zoom) = aids(&h);
+    let (page, region) = zoom.expect("a zoomed region");
+    assert_eq!(page, 0);
+    assert!(region.min.x < region.max.x && region.max.x < 0.5 && region.width() > 0.1, "{region:?}");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(aids(&h).3.is_none(), "Esc takes the zoom away first");
+    assert!(h.state().presenter.is_some(), "and doesn't end the talk");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_time_left_warns_near_the_end_of_the_talk() {
+    let dir = folder("warn");
+    let mut h = harness(&dir, pdf_pages(2));
+    present(&mut h);
+    h.state_mut().presenter_settings.talk_minutes = 30;
+    h.run_steps(2);
+    assert!(h.query_by_label("Time left").is_some() && h.query_by_label("Time left — wrap up").is_none(), "far from the end, no warning");
+    h.state_mut().presenter_settings.talk_minutes = 1;
+    h.run_steps(2);
+    assert!(h.query_by_label("Time left — wrap up").is_some(), "within the warning time");
+    h.state_mut().presenter_settings.warn_minutes = 0;
+    h.run_steps(2);
+    assert!(h.query_by_label("Time left — wrap up").is_none(), "no warning when it is off");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_rehearsal_times_each_slide_and_its_timings_are_shown_next_time() {
+    let dir = folder("rehearse");
+    let mut h = harness(&dir, pdf_pages(3));
+    present(&mut h);
+    h.key_press(egui::Key::R);
+    h.run_steps(10);
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(20);
+    h.get_by_label("Rehearse").click();
+    h.run_steps(2);
+    let file = dir.join("talk.rehearsal.json");
+    assert!(file.is_file(), "the timings are kept beside the PDF");
+    let p = h.state().presenter.as_ref().unwrap();
+    let (first, second) = (p.rehearsed.on(0).unwrap(), p.rehearsed.on(1).unwrap());
+    assert!(second > first, "longer on the second slide: {first} then {second}");
+    assert!(p.rehearsed.on(2).is_none(), "the third was never shown");
+
+    // Next time: the slide's rehearsed time beside its notes, and the pace against it.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.state_mut().views[0].go_to_page(1);
+    h.run_steps(2);
+    present(&mut h);
+    assert!(h.query_by_label_contains("Rehearsed: ").is_some(), "beside the notes");
+    assert!(h.query_by_label("Behind rehearsal").is_some() || h.query_by_label("Ahead of rehearsal").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

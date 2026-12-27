@@ -57,6 +57,8 @@ pub enum Needs {
     TwoPageView,
     /// The open document is an ebook laid out for reading.
     Book,
+    /// The open document is read but not edited (an ebook, DjVu).
+    ReadsOnly,
 }
 
 /// A keyboard shortcut. `command` is ⌘ on macOS and Ctrl elsewhere.
@@ -207,6 +209,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("print.dialog", "Print…", FILE, Some(Shortcut::cmd("P")), Printing, "printer"),
     c("file.properties", "Document properties…", FILE, Some(Shortcut::cmd("D")), Document, "info"),
     c("file.history", "History…", FILE, Some(Shortcut::cmd("Y")), Nothing, "clock"),
+    c("file.library", "Library…", FILE, None, Nothing, "book-open"),
     c("file.word_count", "Word count…", FILE, None, Copying, "hash"),
     ct("edit.undo", "Undo", EDIT, Some(Shortcut::cmd("Z")), Undo, "undo-2"),
     ct("edit.redo", "Redo", EDIT, Some(Shortcut::cmd_shift("Z")), Redo, "redo-2"),
@@ -248,6 +251,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("view.book_text_larger", "Larger book text", VIEW, None, Book, "zoom-in"),
     c("view.book_text_smaller", "Smaller book text", VIEW, None, Book, "zoom-out"),
     c("view.book_text_default", "Default book text size", VIEW, None, Book, "type"),
+    c("view.book_spreads", "Show books as two-page spreads", VIEW, None, Nothing, "columns-2"),
+    // Highlights and notes in a document read as it is, kept beside its file.
+    c("read.highlight", "Highlight selection", EDIT, None, ReadsOnly, "highlighter"),
+    c("read.highlights", "Highlights…", EDIT, None, ReadsOnly, "list"),
     c("view.read_mode", "Read mode", VIEW, Some(Shortcut { command: true, shift: false, mac_ctrl: true, key: "H" }), Document, "book-open"),
     // Split view (Acrobat's Window ▸ Split): the current document in two panes, or back to one;
     // a tab's right-click menu also splits right or down with any tab.
@@ -471,6 +478,7 @@ pub fn is_enabled(spec: &CommandSpec, session: &Session, active: Option<DocId>) 
         Nothing => true,
         Document | TwoPageView => doc.is_some(),
         Book => doc.is_some_and(|d| d.is_book()),
+        ReadsOnly => doc.is_some_and(|d| d.reads_only() && d.path.is_some()),
         Assembly => doc.is_some_and(|d| d.allows_assembly()),
         PageExtraction => doc.is_some_and(|d| d.allows_page_extraction()),
         Modification => doc.is_some_and(|d| d.allows_modification()),

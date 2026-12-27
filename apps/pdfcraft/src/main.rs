@@ -291,6 +291,12 @@ fn main() -> eframe::Result {
     // Absolute for this instance too: links relative to a document resolve against its folder,
     // never the working directory.
     let files = single_instance::absolute(&files);
+    // macOS has no single instance (each window is its own process), so an editor's forward
+    // search (`file.pdf#src=LINE:source.tex`) goes to the window that had focus last, when there is one.
+    #[cfg(target_os = "macos")]
+    if may_hand_off && files.iter().any(|f| f.contains("#src=")) && peers::hand_to_latest(&files) {
+        return Ok(());
+    }
     let instance = match single_instance::claim(&files, may_hand_off, combine) {
         single_instance::Claim::HandedOff => return Ok(()),
         single_instance::Claim::Primary(server) => Some(server),

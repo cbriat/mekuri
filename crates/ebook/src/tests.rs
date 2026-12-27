@@ -143,3 +143,103 @@ fn what_is_not_a_book_is_refused_without_panicking() {
         assert!(ebook_to_pdf(&epub, &Settings { text_size: size }).is_ok());
     }
 }
+
+/// A one-page book in `language` whose page has `head` and `body`, with `extra` resources.
+fn one_page_book(language: &str, head: &str, body: &str, extra: Vec<Resource<'static>>) -> Vec<u8> {
+    let mut resources =
+        vec![Resource::new("one", "one.xhtml", "application/xhtml+xml", craft_epub::xhtml(language, "One", head, "", body).into_bytes())];
+    resources.extend(extra);
+    let book = craft_epub::Book {
+        resources,
+        spine: vec!["one".into()],
+        metadata: Metadata {
+            identifier: "urn:uuid:3b1f9a5e-0000-4000-8000-000000000003".into(),
+            title: "One page".into(),
+            language: language.into(),
+            modified: "2026-12-27T00:00:00Z".into(),
+            ..Default::default()
+        },
+        layout: Default::default(),
+        nav: Nav { items: vec![NavItem { href: "one.xhtml".into(), label: "One".into(), level: 1 }], ..Default::default() },
+        ncx: false,
+    };
+    craft_epub::write(&book).expect("the one-page book")
+}
+
+/// Lines of the first page's text that end in a hyphen after a letter.
+fn divided_lines(pdf: &[u8]) -> usize {
+    page_text(pdf, 0).lines().filter(|l| l.trim_end().strip_suffix('-').is_some_and(|w| w.ends_with(char::is_alphabetic))).count()
+}
+
+#[test]
+fn english_words_are_divided_at_line_ends_and_still_found_whole() {
+    let words = "<p>Extraordinarily incomprehensible characteristically unquestionably conventionalities \
+                 notwithstanding, administratively interdisciplinary responsibilities multiplied.</p>";
+    let english = ebook_to_pdf(&one_page_book("en", "", words, vec![]), &Settings { text_size: 20.0 }).unwrap();
+    let unknown = ebook_to_pdf(&one_page_book("xx", "", words, vec![]), &Settings { text_size: 20.0 }).unwrap();
+    assert!(divided_lines(&english) > 0, "{}", page_text(&english, 0));
+    assert_eq!(divided_lines(&unknown), 0, "a language without patterns is not divided: {}", page_text(&unknown, 0));
+
+    // Search finds every word whole, divided or not.
+    let mut r = PageRenderer::new(Arc::new(english), Default::default());
+    let text = r.render(RenderRequest { page: 0, kind: RequestKind::Text, ..Default::default() }).text.expect("a text layer");
+    for word in
+        ["Extraordinarily", "incomprehensible", "characteristically", "unquestionably", "conventionalities", "interdisciplinary", "responsibilities"]
+    {
+        assert!(!text.find(word).is_empty(), "{word} in {}", text.plain_text());
+    }
+}
+
+#[test]
+fn the_books_own_font_sets_the_text_its_stylesheet_names() {
+    let font = include_bytes!("../../../assets/fonts/Inter-Regular.ttf").to_vec();
+    let css = "@font-face { font-family: 'Book Face'; src: url(fonts/face.ttf) format('truetype') }\np { font-family: 'Book Face', serif }";
+    let extra =
+        vec![Resource::new("css", "style.css", "text/css", css.as_bytes().to_vec()), Resource::new("font", "fonts/face.ttf", "font/ttf", font)];
+    let head = r#"<link rel="stylesheet" type="text/css" href="style.css"/>"#;
+    let own = ebook_to_pdf(&one_page_book("en", head, "<p>Set in the book's own face.</p>", extra), &Settings::default()).unwrap();
+    let fonts: Vec<String> = info(&own).fonts.iter().map(|f| f.name.clone()).collect();
+    assert!(fonts.iter().any(|f| f.contains("BookFace")), "{fonts:?}");
+    assert!(page_text(&own, 0).contains("Set in the book's own face."));
+
+    // Without the font file, the text is in Times as before.
+    let css = vec![Resource::new("css", "style.css", "text/css", b"p { font-family: 'Book Face', serif }".to_vec())];
+    let plain = ebook_to_pdf(&one_page_book("en", head, "<p>Set in Times.</p>", css), &Settings::default()).unwrap();
+    let fonts: Vec<String> = info(&plain).fonts.iter().map(|f| f.name.clone()).collect();
+    assert!(!fonts.iter().any(|f| f.contains("BookFace")) && fonts.iter().any(|f| f.contains("Times")), "{fonts:?}");
+}
+
+#[test]
+fn chinese_and_japanese_lines_break_between_letters_but_not_before_closing_marks() {
+    use crate::layout::Draw;
+    let sentence = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。";
+    let html = format!("<p>{}</p>", sentence.repeat(12));
+    let chapter = crate::book::chapter("one.xhtml".into(), &craft_epub::xhtml("ja", "One", "", "", &html), &|_| None, &|_| None);
+    let book =
+        crate::book::Book { title: String::new(), authors: vec![], chapters: vec![chapter], toc: vec![], language: Some("ja".into()), fonts: vec![] };
+    let mut doc = pdfcraft_cos::Document::new_empty();
+    let laid = crate::layout::lay_out(&book, crate::fonts::Faces::default(), 11.0, &mut doc).unwrap();
+    // Each line's text, in order of its baseline.
+    let mut lines: Vec<(i64, f64, String)> = Vec::new();
+    for draw in &laid.pages[0].draws {
+        if let Draw::Text { x, y, text, size, .. } = draw
+            && *size > 10.0
+        {
+            let key = (*y * 10.0).round() as i64;
+            match lines.iter_mut().find(|(k, ..)| *k == key) {
+                Some((_, start, t)) if *x >= *start => t.push_str(text),
+                Some((_, start, t)) => {
+                    *start = *x;
+                    t.insert_str(0, text);
+                }
+                None => lines.push((key, *x, text.clone())),
+            }
+        }
+    }
+    assert!(lines.len() > 3, "the text runs over several lines: {lines:?}");
+    for (_, _, line) in &lines {
+        assert!(!line.starts_with(['。', '、']), "a line starts with a closing mark: {line}");
+    }
+    let joined: String = lines.iter().map(|(_, _, t)| t.as_str()).collect();
+    assert_eq!(joined, sentence.repeat(12), "every letter is drawn once, in order");
+}

@@ -1055,6 +1055,9 @@ pub(super) fn page_overlays(ui: &mut egui::Ui, view: &mut DocView, frame: &mut P
         frame.out.clicked_link = Some(l.target.clone());
         frame.out.javascript_link = javascript_link(l);
     }
+    if unobstructed {
+        reading_pointer(frame, input, info, tool, slot);
+    }
     // A web or email address written as plain text (#4207): the same click as a link annotation,
     // and the same check and confirmation on opening.
     if unobstructed
@@ -1173,5 +1176,29 @@ pub(super) fn cancel_on_escape(ctx: &egui::Context, view: &mut DocView, ptr: &Pa
         }
         view.cancel_pointer_gestures();
         view.press_cancelled = true;
+    }
+}
+
+/// What the pointer asks of a page being read: a preview of the place a link under it leads to
+/// (`link_preview.rs`), and with ⌘-click (Ctrl-click elsewhere), with the tools that don't place
+/// or draw anything, the LaTeX source line that made the place clicked (SyncTeX).
+fn reading_pointer(frame: &mut PageFrame<'_>, input: &PageInput, info: &DocInfo, tool: QuickTool, slot: &PageSlot) {
+    let PageSlot { i, xf, .. } = *slot;
+    if tool == QuickTool::Select
+        && let Some(Owner::Link { index }) = input.hover.as_ref().map(|h| h.owner)
+        && let Some(LinkTarget::Page(page, dest)) = info.links.iter().find(|l| l.page == i && l.index == index).map(|l| l.target.clone())
+        && !frame.ptr.any_down
+        && let Some(at) = frame.ptr.pos
+    {
+        frame.out.link_preview = Some((at, page, dest));
+    }
+    let resp = frame.resp;
+    if resp.clicked()
+        && matches!(tool, QuickTool::Select | QuickTool::Hand)
+        && frame.ptr.modifiers.command
+        && let Some(at) = frame.ptr.released.or(frame.ptr.pos)
+    {
+        let (x, y) = xf.screen_to_view(at);
+        frame.out.source_click = Some((i, x, y));
     }
 }

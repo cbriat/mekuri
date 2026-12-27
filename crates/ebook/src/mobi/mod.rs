@@ -100,6 +100,11 @@ impl Header<'_> {
         self.exth.iter().filter(|(k, _)| *k == 100).map(|(_, a)| String::from_utf8_lossy(a).trim().to_string()).filter(|a| !a.is_empty()).collect()
     }
 
+    /// The book's language (EXTH 524, `en`, `ja`…).
+    fn language(&self) -> Option<String> {
+        self.exth(524).map(|l| String::from_utf8_lossy(l).trim().to_string()).filter(|l| !l.is_empty())
+    }
+
     fn decode(&self, bytes: &[u8]) -> String {
         if self.encoding == 1252 { encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned() } else { String::from_utf8_lossy(bytes).into_owned() }
     }
@@ -264,7 +269,7 @@ fn read_mobi6(pdb: &Pdb<'_>, h: &Header<'_>) -> Result<Book, EbookError> {
     }
     chapters.push(chapter(MOBI6_PAGE.into(), &html, &|_| None, &pictures));
     let toc = toc(ncx, |e| Some((MOBI6_PAGE.to_string(), format!("fp{}", e.value(1, 0)?))));
-    Ok(Book { title: h.title(), authors: h.authors(), chapters, toc })
+    Ok(Book { title: h.title(), authors: h.authors(), chapters, toc, language: h.language(), fonts: Vec::new() })
 }
 
 /// A number in Kindle's base 32 (`0`–`9`, `A`–`V`).
@@ -406,5 +411,5 @@ fn read_kf8(pdb: &Pdb<'_>, h: &Header<'_>) -> Result<Book, EbookError> {
         let (f, at) = resolve(e.value(6, 0)? as usize, e.value(6, 1)? as usize)?;
         Some((format!("file{f}.html"), format!("kp{at}")))
     });
-    Ok(Book { title: h.title(), authors: h.authors(), chapters, toc })
+    Ok(Book { title: h.title(), authors: h.authors(), chapters, toc, language: h.language(), fonts: Vec::new() })
 }

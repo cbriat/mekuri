@@ -25,8 +25,15 @@ screen, a console with:
 
 - the current slide and the next one;
 - your speaker notes, which you can type and edit during the talk;
-- a talk timer (pause and reset) and the time on the current slide;
+- a talk timer (pause and reset), the time on the current slide, and the time left, which turns
+  to a warning a few minutes before the end;
 - a black or white screen (B, W) and a grid of every slide to jump to (G);
+- a **laser pointer** (L), a **pen** to draw on the slide (D; E erases) and a **zoom** into a
+  region you drag out (Z; Esc goes back), all worked from the console's slide and seen by the
+  audience;
+- **Rehearse** (R): time each slide in a practice run. The timings are kept beside the PDF in
+  `<name>.rehearsal.json` and shown next time beside each slide's notes and in the slide grid,
+  with how far ahead of or behind the rehearsal you are;
 - **Swap displays**, for when the system puts the slides on your laptop and the console on the
   projector.
 
@@ -36,6 +43,19 @@ one `## Page N` section per slide, so you can also write them in any text editor
 made with notes on the second screen (`show notes on second screen`) work as they are: the audience
 sees only the slide half. No update notice or other prompt appears over a talk.
 
+## Write in LaTeX
+
+With SyncTeX (`pdflatex -synctex=1`, latexmk's default), **⌘-click** a place in the PDF to open
+its source line in your editor, and your editor's forward search shows the PDF at the line you are
+on, with a brief marker. Pick the editor in **Preferences ▸ LaTeX**: VS Code, Zed, TeXstudio or a
+command of your own (`{file}` and `{line}` are filled in). For forward search, set your editor's
+external viewer to `Mekuri "<pdf>#src=<line>:<tex file>"`; for VS Code's LaTeX Workshop that is
+`"latex-workshop.view.pdf.external.synctex.command": "/Applications/Mekuri.app/Contents/MacOS/Mekuri"`
+with the arguments `["%PDF%#src=%LINE%:%TEX%"]`.
+
+Resting the pointer on a link to another place in the document (a citation, an equation, a
+section) shows that place beside it.
+
 ## Read EPUB, MOBI and DjVu as well as PDF
 
 **EPUB books, and MOBI and AZW3 books,** open with File ▸ Open, from Finder, or by dropping them on the
@@ -44,14 +64,27 @@ pages of its own, so Mekuri lays the book out into paperback-sized pages in memo
 text with the book's own styles (italics, headings, indents, small type), pictures, lists and tables;
 each chapter on a new page; notes and the table of contents as links; the book's contents in the
 Bookmarks panel. Search, selection and copying, the presenter screen and printing work as for a PDF.
-**View ▸ Book text size** lays the book out again larger or smaller, keeping your place. Nothing is
+English words are divided at line ends, as in a printed book. The book's own fonts are used where
+its stylesheets name them, and Chinese, Japanese and Korean text breaks between its letters as it
+should. **View ▸ Books** sets the text size (the book is laid out again, keeping your place) and can
+show books as two-page spreads, the cover on its own. Nothing is
 written to disk: the file stays the book, read-only. Books protected by DRM can only be opened by their
 shop's app, and Mekuri says so. MOBI files compressed the older HUFF/CDIC way aren't read yet.
 
 **DjVu books and scans** open as they are, with no conversion: single-file and multi-file (indirect)
 documents, the outline, clickable links, and the text layer for search, selection and copying.
 
-Mekuri reads ebooks and DjVu but does not edit them, so the editing tools are off for them.
+Mekuri reads ebooks and DjVu but does not edit them, so the editing tools are off for them. You can
+still **highlight** a passage and add a note to it (Edit ▸ Highlight selection, Edit ▸ Highlights…).
+Highlights are kept beside the file in `<name>.highlights.json`, found again after the book is laid
+out at another text size, and exported as Markdown in `<name>.highlights.md`.
+
+## Your library
+
+**File ▸ Library…** shows the PDFs, ebooks and DjVu files in the folders you choose, Zotero's
+storage folder among them, as a grid of covers, and searches the text of all of them at once. A
+search hit opens the document at its page. The covers and text are kept in an index on your Mac
+(in Mekuri's folder under Application Support); nothing leaves it.
 
 ## Everything else a PDF app should do
 

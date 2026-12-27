@@ -54,6 +54,21 @@ impl PdfCraftApp {
                 }
                 self.set_book_text_size(size);
             }
+            // Paths separated as in PATH (`:`, or `;` on Windows).
+            ("library_folders", _) => {
+                self.library.folders = std::env::split_paths(value).filter(|p| !p.as_os_str().is_empty()).collect();
+                self.library.hits = None;
+            }
+            ("library_index", _) => self.library.dir = Some(std::path::PathBuf::from(value)),
+            ("book_spreads", _) => {
+                let on: bool = value.parse().map_err(|_| "book_spreads must be true or false")?;
+                self.set_book_spreads(on);
+            }
+            ("source_editor", _) => {
+                self.source_editor =
+                    crate::app::synctex::SourceEditor::from_id(value).ok_or("source_editor must be automatic, vscode, zed, texstudio or custom")?;
+            }
+            ("source_editor_command", _) => self.source_editor_command = value.to_string(),
             ("app_icon", _) => {
                 let icon = crate::app_icon::AppIcon::from_id(value).ok_or("app_icon must be brush, seal, stand, calendar, wordmark or page")?;
                 self.set_app_icon(icon);

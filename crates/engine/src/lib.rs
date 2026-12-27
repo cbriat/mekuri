@@ -36,6 +36,7 @@ pub mod find_replace;
 mod history;
 pub mod js;
 mod layers;
+pub mod library;
 pub mod links;
 mod live_scripts;
 pub mod model3d;
@@ -60,6 +61,7 @@ pub mod signature_scan;
 mod sources;
 pub mod spooler;
 mod stamp_preview;
+pub mod synctex;
 #[cfg(test)]
 mod test_hooks;
 pub mod text_fonts;

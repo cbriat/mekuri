@@ -26,6 +26,7 @@ pub(super) mod crop;
 mod find;
 pub(super) mod fling;
 pub(super) mod image_pick;
+mod link_preview;
 mod navigation;
 mod organize;
 pub(super) mod page_cursor;
@@ -556,6 +557,10 @@ pub struct DocView {
     single_edges: Option<(usize, bool, bool)>,
     /// Briefly outline an annotation after navigating to it from a panel.
     pub flash: Option<(usize, [f32; 4], f64)>,
+    /// The preview of the link the pointer rests on (`link_preview.rs`).
+    pub(crate) link_preview: link_preview::LinkPreview,
+    /// Highlights found on the pages shown (view space), for a document read as it is.
+    pub(crate) reading_marks: HashMap<usize, Vec<[f32; 4]>>,
     /// Compare files: differences shaded on this document's pages (page, user-space box, colour).
     pub compare_marks: Vec<(usize, [f32; 4], Color32)>,
     /// The interface the document hid in this tab, and what is hidden now (ISO 32000-2 Table 147
@@ -1090,6 +1095,8 @@ impl DocView {
             side_edges: None,
             single_edges: None,
             flash: None,
+            link_preview: Default::default(),
+            reading_marks: HashMap::new(),
             compare_marks: Vec::new(),
             interface: Default::default(),
             presentation: None,
@@ -1447,6 +1454,10 @@ struct PageEnv<'a> {
 struct PageOut {
     canvas_action: Option<comments::CanvasAction>,
     clicked_link: Option<LinkTarget>,
+    /// ⌘-click (Ctrl-click elsewhere) on a page: its page and place in view space, for SyncTeX.
+    source_click: Option<(usize, f32, f32)>,
+    /// The pointer rests on a link to a place in this document: the pointer, and that place.
+    link_preview: Option<(Pos2, usize, pdfcraft_render::DestView)>,
     /// The JavaScript link clicked, by page and annotation index (0-based), to run its action.
     javascript_link: Option<(usize, usize)>,
     comment_notice: Option<&'static str>,
@@ -1792,6 +1803,10 @@ fn draw_page(ui: &mut egui::Ui, view: &mut DocView, frame: &mut PageFrame<'_>, i
     let xf = PageXform { rect: r, rot: view.rotation, pw: info.pages[i].width.max(1.0), ph: info.pages[i].height.max(1.0) };
     paint_page_surface(ui, view, frame, &PageSlot { i, r, xf });
     let painter = ui.painter();
+    // Highlights in a document read as it is (`app/highlights.rs`), under nothing but the page.
+    for r in view.reading_marks.get(&i).into_iter().flatten() {
+        painter.rect_filled(xf.view_rect(*r), CornerRadius::same(2), Color32::from_rgba_unmultiplied(0xFF, 0xD5, 0x3D, 0x6A));
+    }
     view.text_background.paint(painter, &xf, i, view.line_editor.as_ref(), view.content.draft.as_ref());
     if editing_content {
         view.move_background.paint(painter, &xf, i, info, &view.content, pointer);
@@ -2013,6 +2028,8 @@ fn draw_pages(
     let PageOut {
         mut canvas_action,
         clicked_link,
+        source_click,
+        link_preview,
         javascript_link,
         copy_selected,
         mut field_menu,
@@ -2267,6 +2284,8 @@ fn draw_pages(
     *out = PageOut {
         canvas_action,
         clicked_link,
+        source_click,
+        link_preview,
         javascript_link,
         comment_notice,
         copy_comments,
@@ -3515,7 +3534,9 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     });
     let PageOut {
         canvas_action,
-        clicked_link,
+        mut clicked_link,
+        source_click,
+        link_preview,
         javascript_link,
         comment_notice,
         copy_comments,
@@ -3622,7 +3643,13 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         Some(comments::CanvasAction::CopyImageFile(p, i)) => image_action = Some(crate::edit_text_ui::ImageAction::CopyFile(p, i)),
         None => {}
     }
+    show_link_preview(view, &app.session, ui, link_preview);
+    // ⌘-click opens the LaTeX source there instead of following a link under it.
+    clicked_link = clicked_link.filter(|_| source_click.is_none());
     schedule_presentation_turn(ui, view, present, clicked_link.is_some() || on_object && present.is_some());
+    if let Some((page, x, y)) = source_click {
+        app.show_source(index, page, x, y);
+    }
     let remote_open = follow_link(app, index, clicked_link);
     if let Some((page, link)) = javascript_link {
         let id = app.views[index].id;
@@ -3947,3 +3974,15 @@ enum FieldMenu {
 mod sign_tab_tests;
 #[cfg(test)]
 mod tests;
+
+/// The place the link under the pointer leads to, beside it (`link_preview.rs`).
+fn show_link_preview(
+    view: &mut DocView,
+    session: &pdfcraft_engine::Session,
+    ui: &egui::Ui,
+    hovered: Option<(Pos2, usize, pdfcraft_render::DestView)>,
+) {
+    if let Some(doc) = session.get(view.id) {
+        view.link_preview.show(ui, &doc.display, doc.password.as_deref(), &doc.info, hovered);
+    }
+}

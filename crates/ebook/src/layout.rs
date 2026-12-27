@@ -3,7 +3,7 @@
 //! one; headings kept with what follows; lists, quotes, code, rules, tables and pictures. Where
 //! every link target lands is noted for the links and the outline.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use craft_flow::{FBlock, FTable, Fmt, Inline, Kind, Para};
@@ -11,7 +11,9 @@ use craft_wordmodel::Align;
 use pdfcraft_cos::{Document, ObjRef};
 
 use crate::book::Book;
-use crate::fonts::{self, Face};
+use craft_text::hyphen::{Lang, Limits, hyphen_points_in};
+
+use crate::fonts::{self, Face, Faces};
 use crate::{EbookError, PAGE};
 
 const MARGIN_X: f64 = 40.0;
@@ -32,8 +34,10 @@ pub(crate) struct Laid {
     pub chapter_starts: HashMap<String, usize>,
     /// The pictures' XObjects, which [`Draw::Image`] names by index.
     pub images: Vec<ObjRef>,
-    /// Some text is set in the embedded face.
-    pub uses_fallback: bool,
+    /// The font programs text may be set in.
+    pub faces: Faces,
+    /// The faces pages use that need embedding (Inter, own programs).
+    pub embedded: BTreeSet<Face>,
 }
 
 #[derive(Default)]
@@ -141,10 +145,13 @@ struct Ctx<'d> {
     /// A picture's bytes (by address) → its XObject and size, or `None` when it can't be drawn.
     image_cache: HashMap<usize, Option<(usize, f64, f64)>>,
     counters: HashMap<(u32, u8), u32>,
-    uses_fallback: bool,
+    faces: Faces,
+    embedded: BTreeSet<Face>,
+    /// How the book's words are hyphenated, when its language has patterns.
+    hyphen: Option<Lang>,
 }
 
-pub(crate) fn lay_out(book: &Book, body: f64, doc: &mut Document) -> Result<Laid, EbookError> {
+pub(crate) fn lay_out(book: &Book, faces: Faces, body: f64, doc: &mut Document) -> Result<Laid, EbookError> {
     let mut ctx = Ctx {
         doc,
         body,
@@ -158,7 +165,9 @@ pub(crate) fn lay_out(book: &Book, body: f64, doc: &mut Document) -> Result<Laid
         images: Vec::new(),
         image_cache: HashMap::new(),
         counters: HashMap::new(),
-        uses_fallback: false,
+        faces,
+        embedded: BTreeSet::new(),
+        hyphen: book.language.as_deref().and_then(Lang::for_language),
     };
     for chapter in &book.chapters {
         if chapter.flow.blocks.is_empty() {
@@ -180,10 +189,17 @@ pub(crate) fn lay_out(book: &Book, body: f64, doc: &mut Document) -> Result<Laid
     let folio = (body * 0.8).max(7.0);
     for (i, page) in ctx.pages.iter_mut().enumerate().skip(1) {
         let text = (i + 1).to_string();
-        let w = Face::Serif.width(&text, folio);
+        let w = ctx.faces.width(Face::Serif, &text, folio);
         page.draws.push(Draw::Text { x: (PAGE.0 - w) / 2.0, y: FOLIO_Y, face: Face::Serif, size: folio, text, color: Some([0.35, 0.35, 0.35]) });
     }
-    Ok(Laid { pages: ctx.pages, anchors: ctx.anchors, chapter_starts: ctx.chapter_starts, images: ctx.images, uses_fallback: ctx.uses_fallback })
+    Ok(Laid {
+        pages: ctx.pages,
+        anchors: ctx.anchors,
+        chapter_starts: ctx.chapter_starts,
+        images: ctx.images,
+        faces: ctx.faces,
+        embedded: ctx.embedded,
+    })
 }
 
 /// The horizontal space a block is set in.
@@ -284,7 +300,9 @@ impl Ctx<'_> {
             return Ok(());
         }
         let width = (frame.width - left - right).max(self.body * 4.0);
-        let lines = break_lines(items, width - first.max(0.0), width, style.size);
+        // Words are divided at line ends in running text, not in headings, code or set-off lines.
+        let hyphen = self.hyphen.filter(|_| !heading && !style.code && matches!(style.align, Align::Left | Align::Justify));
+        let lines = break_lines(items, width - first.max(0.0), width, style.size, &self.faces, hyphen);
         let height: f64 = lines.iter().map(|l| l.height).sum();
         let indented_first = p.spacing.first.is_some();
         let before = p.spacing.before.map(|v| f64::from(v) * k).unwrap_or(if heading { lead } else { 0.0 });
@@ -322,7 +340,7 @@ impl Ctx<'_> {
         *n = n.saturating_add(1);
         let text = if list.ordered { format!("{n}.") } else { "\u{2022}".to_string() };
         let face = Face::pick(false, false, false);
-        let width = face.width(&text, style.size);
+        let width = self.faces.width(face, &text, style.size);
         Piece { face, size: style.size, rise: 0.0, text, width, link: None, color: None }
     }
 
@@ -407,22 +425,26 @@ impl Ctx<'_> {
             size *= 0.68;
             rise = if fmt.sup { style.size * 0.36 } else { -style.size * 0.14 };
         }
-        let face = Face::pick(fmt.bold || style.bold, fmt.italic || style.italic, fmt.code || style.code);
+        let (bold, italic, code) = (fmt.bold || style.bold, fmt.italic || style.italic, fmt.code || style.code);
+        let base = Face::pick(bold, italic, code);
+        // The book's own face for the family its CSS names, where it has one.
+        let own = fmt.font.as_deref().filter(|_| !code).and_then(|f| self.faces.named(f, bold, italic));
         let color = fmt.color.map(|c| [f32::from(c.0) / 255.0, f32::from(c.1) / 255.0, f32::from(c.2) / 255.0]).filter(|c| {
             // Light text was meant for a dark background, which isn't drawn.
             0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 0.75
         });
         let piece = |face: Face| Piece { face, size, rise, text: String::new(), width: 0.0, link: fmt.link.clone(), color };
         let mut word: Vec<Piece> = Vec::new();
+        let faces = &self.faces;
         let end_word = |word: &mut Vec<Piece>, out: &mut Vec<Item>| {
             if !word.is_empty() {
                 for p in word.iter_mut() {
-                    p.width = p.face.width(&p.text, p.size);
+                    p.width = faces.width(p.face, &p.text, p.size);
                 }
                 out.push(Item::Word(std::mem::take(word)));
             }
         };
-        let space = Face::pick(fmt.bold || style.bold, fmt.italic || style.italic, fmt.code || style.code).width(" ", size);
+        let space = faces.width(own.unwrap_or(base), " ", size);
         for c in text.chars() {
             match c {
                 '\n' => {
@@ -444,9 +466,13 @@ impl Ctx<'_> {
                 }
                 c => {
                     let Some(d) = fonts::drawn(c) else { continue };
-                    let face = if fonts::standard(d) { face } else { Face::Fallback };
-                    if face == Face::Fallback {
-                        self.uses_fallback = true;
+                    let face = match own {
+                        Some(o) if faces.has(o, d) => o,
+                        _ if fonts::standard(d) => base,
+                        _ => faces.covering(d, bold, italic),
+                    };
+                    if face.std14().is_none() {
+                        self.embedded.insert(face.program());
                     }
                     // A word continues across the markup unless a space came between.
                     let continues = word.is_empty()
@@ -454,6 +480,17 @@ impl Ctx<'_> {
                             if !matches!(previous.last(), Some(p) if p.text.ends_with(['-', '\u{2013}', '\u{2014}'])));
                     if continues && let Some(Item::Word(previous)) = out.pop() {
                         word = previous;
+                    }
+                    // Chinese and Japanese are written without spaces: a line may break between
+                    // two of their letters, except before closing marks and small kana, and
+                    // after opening marks.
+                    if let Some(prev) = word.last().and_then(|p| p.text.chars().last())
+                        && (fonts::is_cjk(prev) || fonts::is_cjk(d))
+                        && !fonts::no_break_after(prev)
+                        && !fonts::no_break_before(d)
+                    {
+                        end_word(&mut word, out);
+                        out.push(Item::Space { width: 0.0 });
                     }
                     match word.last_mut() {
                         Some(p) if p.face == face && p.size == size && p.rise == rise && p.link == fmt.link && p.color == color => p.text.push(d),
@@ -573,7 +610,7 @@ impl Ctx<'_> {
                             let style = Style { size, bold: cell.header || self.style(&p).bold, ..self.style(&p) };
                             let mut items = Vec::new();
                             self.items(&p.inlines, style, p.kind == Kind::Code, &mut items);
-                            lines.extend(break_lines(items, w, w, size).into_iter().map(|l| (l, style.align)));
+                            lines.extend(break_lines(items, w, w, size, &self.faces, None).into_iter().map(|l| (l, style.align)));
                         }
                     }
                 }
@@ -635,8 +672,9 @@ fn target(from: &str, href: &str) -> Target {
 }
 
 /// `items` broken into lines: the first `first` wide, the others `width` (greedy: as many words
-/// as fit). A word wider than a line is cut where it fills it.
-fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64) -> Vec<Line> {
+/// as fit). A word that doesn't fit the rest of a line is divided where `hyphen` allows, if its
+/// first part fits; a word wider than a line is cut where it fills it.
+fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64, faces: &Faces, hyphen: Option<Lang>) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut current: Vec<Item> = Vec::new();
     let mut used = 0.0;
@@ -652,7 +690,8 @@ fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64) -> Vec<Line>
         current.clear();
         *used = 0.0;
     };
-    for item in items {
+    let mut queue: std::collections::VecDeque<Item> = items.into();
+    while let Some(item) = queue.pop_front() {
         let avail = if lines.is_empty() { first } else { width };
         match item {
             Item::Space { width: w } => {
@@ -678,6 +717,17 @@ fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64) -> Vec<Line>
                 let w = item.width();
                 let has_words = current.iter().any(|i| matches!(i, Item::Word(_) | Item::Picture { .. }));
                 if has_words && used + pending_space + w > avail {
+                    // The word's first part, with a hyphen, may still fit this line.
+                    if let (Some(lang), Item::Word(pieces)) = (hyphen, &item)
+                        && let Some((head, tail)) = hyphenate(pieces, avail - used - pending_space, lang, faces)
+                    {
+                        used += pending_space + head.iter().map(|p| p.width).sum::<f64>();
+                        current.push(Item::Word(head));
+                        finish(&mut current, &mut used, false, &mut lines);
+                        pending_space = 0.0;
+                        queue.push_front(Item::Word(tail));
+                        continue;
+                    }
                     finish(&mut current, &mut used, false, &mut lines);
                     pending_space = 0.0;
                 }
@@ -685,7 +735,15 @@ fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64) -> Vec<Line>
                 if w > avail
                     && let Item::Word(pieces) = item
                 {
-                    for part in cut(pieces, avail) {
+                    if let Some((head, tail)) = hyphen.and_then(|lang| hyphenate(&pieces, avail, lang, faces)) {
+                        used = head.iter().map(|p| p.width).sum::<f64>();
+                        current.push(Item::Word(head));
+                        finish(&mut current, &mut used, false, &mut lines);
+                        queue.push_front(Item::Word(tail));
+                        pending_space = 0.0;
+                        continue;
+                    }
+                    for part in cut(pieces, avail, faces) {
                         let pw = part.iter().map(|p| p.width).sum::<f64>();
                         if current.iter().any(|i| matches!(i, Item::Word(_))) {
                             finish(&mut current, &mut used, false, &mut lines);
@@ -705,17 +763,59 @@ fn break_lines(items: Vec<Item>, first: f64, width: f64, size: f64) -> Vec<Line>
     lines
 }
 
+/// A word divided at its last hyphenation point whose first part, with a hyphen, fits `room`:
+/// the first part (hyphen included) and the rest. `None` when no point gives a part that fits.
+fn hyphenate(pieces: &[Piece], room: f64, lang: Lang, faces: &Faces) -> Option<(Vec<Piece>, Vec<Piece>)> {
+    let text: String = pieces.iter().map(|p| p.text.as_str()).collect();
+    if room <= 0.0 || text.len() > 256 {
+        return None;
+    }
+    let points = hyphen_points_in(&text, &Limits::default(), lang);
+    for &at in points.iter().rev() {
+        let (mut head, tail) = split_pieces(pieces, at, faces);
+        let Some(last) = head.last_mut() else { continue };
+        // The hyphen goes in the face of the letter before it.
+        last.text.push('-');
+        last.width = faces.width(last.face, &last.text, last.size);
+        if head.iter().map(|p| p.width).sum::<f64>() <= room && !tail.is_empty() {
+            return Some((head, tail));
+        }
+    }
+    None
+}
+
+/// `pieces` split at byte offset `at` of their joined text, each side's widths measured again.
+fn split_pieces(pieces: &[Piece], at: usize, faces: &Faces) -> (Vec<Piece>, Vec<Piece>) {
+    let (mut head, mut tail) = (Vec::new(), Vec::new());
+    let mut start = 0;
+    for p in pieces {
+        let end = start + p.text.len();
+        if end <= at {
+            head.push(p.clone());
+        } else if start >= at {
+            tail.push(p.clone());
+        } else if let (Some(a), Some(b)) = (p.text.get(..at - start), p.text.get(at - start..)) {
+            head.push(Piece { text: a.to_string(), width: faces.width(p.face, a, p.size), ..p.clone() });
+            tail.push(Piece { text: b.to_string(), width: faces.width(p.face, b, p.size), ..p.clone() });
+        } else {
+            head.push(p.clone());
+        }
+        start = end;
+    }
+    (head, tail)
+}
+
 /// A word too wide for a line, cut into parts that each fit `width`.
-fn cut(pieces: Vec<Piece>, width: f64) -> Vec<Vec<Piece>> {
+fn cut(pieces: Vec<Piece>, width: f64, faces: &Faces) -> Vec<Vec<Piece>> {
     let mut parts = vec![Vec::new()];
     let mut used = 0.0;
     for p in pieces {
         let mut run = Piece { text: String::new(), width: 0.0, ..p.clone() };
         for c in p.text.chars() {
-            let cw = p.face.width(c.encode_utf8(&mut [0; 4]), p.size);
+            let cw = faces.width(p.face, c.encode_utf8(&mut [0; 4]), p.size);
             if used + cw > width && (used > 0.0) {
                 if !run.text.is_empty() {
-                    run.width = run.face.width(&run.text, run.size);
+                    run.width = faces.width(run.face, &run.text, run.size);
                     if let Some(last) = parts.last_mut() {
                         last.push(std::mem::replace(&mut run, Piece { text: String::new(), width: 0.0, ..p.clone() }));
                     }
@@ -727,7 +827,7 @@ fn cut(pieces: Vec<Piece>, width: f64) -> Vec<Vec<Piece>> {
             used += cw;
         }
         if !run.text.is_empty() {
-            run.width = run.face.width(&run.text, run.size);
+            run.width = faces.width(run.face, &run.text, run.size);
             if let Some(last) = parts.last_mut() {
                 last.push(run);
             }

@@ -13,7 +13,9 @@ pub(super) mod comment_props;
 pub(super) mod convert_colours_ui;
 pub(super) mod credits;
 pub(super) mod hairlines_ui;
+pub(crate) mod highlights_ui;
 pub(crate) mod history_ui;
+pub(crate) mod library_ui;
 pub(super) mod marks_ui;
 pub(super) mod pageboxes;
 pub(super) mod palette;
@@ -157,8 +159,8 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(shown, kind));
     let modal = widgets::show_modal_sized(ctx, "dialog", remeasure, |ui| {
         ui.set_width(match dialog {
-            Dialog::Properties(_) | Dialog::History => 640.0,
-            Dialog::Print => 820.0,
+            Dialog::Properties(_) | Dialog::History | Dialog::Highlights => 640.0,
+            Dialog::Print | Dialog::Library => 820.0,
             Dialog::FieldProps | Dialog::BulkFieldProps => 600.0,
             Dialog::Preferences => 610.0,
             Dialog::About => 820.0,
@@ -181,6 +183,14 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
         }
         Dialog::History => {
             req.close = history_ui::body(ui, app);
+            return false;
+        }
+        Dialog::Highlights => {
+            req.close = highlights_ui::body(ui, app);
+            return false;
+        }
+        Dialog::Library => {
+            req.close = library_ui::body(ui, app);
             return false;
         }
         Dialog::CreateImages => {

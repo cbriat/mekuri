@@ -1,4 +1,5 @@
-//! Ebooks: View ▸ Book text size lays the open books out again, each reader keeping their place.
+//! Ebooks: View ▸ Books ▸ text size lays the open books out again, each reader keeping their
+//! place; two-page spreads show them as an open book, the cover on its own.
 
 use crate::PdfCraftApp;
 
@@ -28,5 +29,28 @@ impl PdfCraftApp {
             }
         }
         self.notify_fmt("Book text: {size} pt", &[("size", &format!("{size:.0}"))]);
+    }
+
+    /// Show books as two-page spreads (the cover on its own) from now on, and the open ones now;
+    /// off, they go back to one page at a time.
+    pub(crate) fn set_book_spreads(&mut self, on: bool) {
+        self.book_spreads = on;
+        for i in 0..self.views.len() {
+            let Some(id) = self.views.get(i).map(|v| v.id) else { continue };
+            if self.session.get(id).is_some_and(|d| d.is_book()) {
+                self.show_book_spreads(i);
+            }
+        }
+        self.notify_tr(if on { "Books are shown as two-page spreads" } else { "Books are shown one page at a time" });
+    }
+
+    /// Lays view `i` (a book) out as the spreads setting asks.
+    pub(crate) fn show_book_spreads(&mut self, i: usize) {
+        use crate::canvas::PageLayout;
+        let on = self.book_spreads;
+        if let Some(view) = self.views.get_mut(i) {
+            view.set_layout(if on { PageLayout::TwoUp } else { PageLayout::Single });
+            view.set_cover(on);
+        }
     }
 }

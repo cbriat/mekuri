@@ -1762,6 +1762,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-text"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=e2dc681a3#e2dc681a3ad8a47038da2f11ddd2c5e1c0454991"
+dependencies = [
+ "hypher",
+ "miniz_oxide 0.8.9",
+ "unicode-general-category",
+]
+
+[[package]]
 name = "craft-tiff"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=a7c6c9d61c6b36f4aec55b044f257340083fd571#a7c6c9d61c6b36f4aec55b044f257340083fd571"
@@ -3705,6 +3715,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hypher"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45f2b4f6b5da34d400d4c112eadcc14512cc5d04307a8eee182586d9bebd7ce6"
+
+[[package]]
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5257,6 +5273,7 @@ dependencies = [
  "craft-epub",
  "craft-flow 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
  "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
+ "craft-text",
  "craft-wordmodel 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
  "encoding_rs",
  "image",
@@ -5264,6 +5281,8 @@ dependencies = [
  "pdfcraft-create",
  "pdfcraft-fonts",
  "pdfcraft-render",
+ "sha1 0.11.0",
+ "skrifa 0.44.0",
  "thiserror 2.0.21",
 ]
 
@@ -5295,6 +5314,7 @@ dependencies = [
  "craft-docpath",
  "craft-image-codecs",
  "craft-tiff 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e2dc681a3)",
+ "flate2",
  "getrandom 0.4.3",
  "icu_properties",
  "idna",

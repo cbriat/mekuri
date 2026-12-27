@@ -600,6 +600,17 @@ pub struct PdfCraftApp {
     pub presenter_settings: presenter::Settings,
     /// Preferences ▸ App icon (remembered).
     pub app_icon: app_icon::AppIcon,
+    /// Preferences ▸ LaTeX: the editor a ⌘-clicked source line opens in, and its command for Other.
+    /// File ▸ Library…: its folders, index and window state.
+    pub(crate) library: app::library::LibraryState,
+    /// Books open as two-page spreads, the cover on its own (View ▸ Books).
+    pub(crate) book_spreads: bool,
+    pub(crate) source_editor: app::synctex::SourceEditor,
+    pub(crate) source_editor_command: String,
+    /// An editor's forward search, waiting for its PDF to show.
+    pub(crate) pending_source: Option<app::synctex::PendingSource>,
+    /// Highlights of documents read as they are, by document (`persist::highlights`).
+    pub(crate) highlights: std::collections::HashMap<pdfcraft_engine::DocId, persist::highlights::Highlights>,
     /// Shows the app icon ([`app_icon::AppIconHook`]): set by the desktop app where it can.
     pub app_icon_hook: Option<app_icon::AppIconHook>,
     /// The remembered app icon has been shown since the start.

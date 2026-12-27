@@ -114,6 +114,32 @@ impl DocView {
         self.current = page;
     }
 
+    /// How many highlight rectangles (one a line) are drawn on the pages shown, in a document read
+    /// as it is (`app/highlights.rs`).
+    pub fn highlights_shown(&self) -> usize {
+        self.reading_marks.values().map(Vec::len).sum()
+    }
+
+    /// Page `page` (from 0) with the view-space area `rect` (points from the page's top-left
+    /// corner) at the window's centre, as a search match is shown: a SyncTeX place.
+    pub(crate) fn centre_on(&mut self, page: usize, rect: [f32; 4]) {
+        self.go_to_page(page);
+        let Some(&(w, h)) = self.page_sizes.get(page).filter(|(w, h)| *w > 0.0 && *h > 0.0) else { return };
+        let (u, v) = ((((rect[0] + rect[2]) / 2.0) / w).clamp(0.0, 1.0), (((rect[1] + rect[3]) / 2.0) / h).clamp(0.0, 1.0));
+        // Turned clockwise by the view rotation, as a match's centre is.
+        let [fx, fy] = match self.rotation % 360 {
+            90 => [1.0 - v, u],
+            180 => [1.0 - u, 1.0 - v],
+            270 => [v, 1.0 - u],
+            _ => [u, v],
+        };
+        if fx.is_finite() && fy.is_finite() {
+            self.goto_point = Some((page, Some(fx), Some(fy), egui::vec2(self.viewport_w, self.viewport_h) / 2.0));
+            self.goto = None;
+            self.zoom_anchor = None;
+        }
+    }
+
     /// The end of the document (End): the last page, scrolled to its bottom as far as the view
     /// goes, as browsers and word processors do (#6434). [`go_to_page`](Self::go_to_page) shows a
     /// page's top.
