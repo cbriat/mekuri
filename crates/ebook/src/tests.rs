@@ -250,7 +250,12 @@ fn chinese_japanese_and_korean_books_are_drawn_in_their_own_letters_with_craft_f
         eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
         return;
     }
-    for (language, text) in [("ja", "吾輩は猫である。名前はまだ無い。"), ("zh-Hans", "我们的书在这里，大家都来读。"), ("ko", "우리는 책을 읽습니다.")] {
+    for (language, text) in [
+        ("ja", "吾輩は猫である。名前はまだ無い。"),
+        ("zh-Hans", "我们的书在这里，大家都来读。"),
+        ("ko", "우리는 책을 읽습니다."),
+        ("zh-Hant", "我們的書在這裡，大家都來讀。"),
+    ] {
         let pdf = ebook_to_pdf(&one_page_book(language, "", &format!("<p>{text}</p>"), vec![]), &Settings::default()).unwrap();
         let read: String = page_text(&pdf, 0).split_whitespace().collect();
         let wanted: String = text.split_whitespace().collect();

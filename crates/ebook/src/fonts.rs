@@ -134,7 +134,9 @@ fn program_width(bytes: &[u8], s: &str, size: f64) -> f64 {
 #[derive(Default)]
 pub(crate) struct Faces {
     pub programs: Vec<Program>,
-    cjk: Option<u8>,
+    /// The CJK faces, the book's language's first: a letter its face lacks is looked for in the
+    /// others (a traditional character in a Japanese face, say).
+    cjk: Vec<u8>,
 }
 
 /// The most own programs a book uses (index space of [`Face::Own`], and memory).
@@ -145,11 +147,11 @@ impl Faces {
     /// build has one.
     pub(crate) fn new(own: Vec<Program>, language: Option<&str>) -> Faces {
         let mut programs: Vec<Program> = own.into_iter().filter(|p| Program::usable(&p.bytes)).take(MAX_PROGRAMS - 1).collect();
-        let cjk = cjk_face(language);
-        let cjk = cjk.filter(|f| Program::usable(f.bytes)).and_then(|f| {
+        let mut cjk = Vec::new();
+        for f in cjk_faces(language).into_iter().filter(|f| Program::usable(f.bytes)) {
             programs.push(Program { family: String::new(), bold: false, italic: false, bytes: Cow::Borrowed(f.bytes) });
-            u8::try_from(programs.len() - 1).ok()
-        });
+            cjk.extend(u8::try_from(programs.len() - 1));
+        }
         Faces { programs, cjk }
     }
 
@@ -185,12 +187,12 @@ impl Faces {
         }
     }
 
-    /// A face for a letter neither the standard faces nor the chosen one draw: the CJK face for
-    /// CJK text, else one of the book's own fonts that has it, else Inter.
+    /// A face for a letter neither the standard faces nor the chosen one draw: the first CJK face
+    /// that has it for CJK text, else one of the book's own fonts that has it, else Inter.
     pub(crate) fn covering(&self, c: char, bold: bool, italic: bool) -> Face {
         let synth = if bold { SYNTH_BOLD } else { 0 } | if italic { SYNTH_ITALIC } else { 0 };
-        if let Some(i) = self.cjk.filter(|_| is_cjk(c))
-            && self.programs.get(usize::from(i)).is_some_and(|p| p.has(c))
+        if is_cjk(c)
+            && let Some(&i) = self.cjk.iter().find(|&&i| self.programs.get(usize::from(i)).is_some_and(|p| p.has(c)))
         {
             return Face::Own(i, synth & SYNTH_BOLD);
         }
@@ -209,22 +211,43 @@ impl Faces {
     }
 }
 
-/// The craft-fonts face for a book's Chinese, Japanese or Korean text: the script its language
-/// is written in, Japanese when it names none. `None` in a build without craft-fonts.
-fn cjk_face(language: Option<&str>) -> Option<&'static pdfcraft_fonts::CraftFont> {
+/// The craft-fonts faces for a book's Chinese, Japanese or Korean text, best first: a face for
+/// the script its language is written in (Japanese when it names none), then the faces of the
+/// other scripts, for the letters the first lacks. A face cut to the interface's letters (`… UI`)
+/// comes last. Empty in a build without craft-fonts.
+fn cjk_faces(language: Option<&str>) -> Vec<&'static pdfcraft_fonts::CraftFont> {
+    use pdfcraft_fonts::CraftFont;
     let l = language.unwrap_or_default().to_ascii_lowercase();
-    let script = if l.starts_with("ko") {
+    let first = if l.starts_with("ko") {
         "Kore"
     } else if l.starts_with("zh") && ["hant", "-tw", "-hk", "-mo"].iter().any(|s| l.contains(s)) {
         "Hant"
     } else if l.starts_with("zh") {
         "Hans"
     } else {
-        return pdfcraft_fonts::document_japanese_font();
+        "Jpan"
     };
-    let full = |f: &&pdfcraft_fonts::CraftFont| f.style == "Regular" && !f.family.ends_with(" UI");
-    let covers = |f: &&pdfcraft_fonts::CraftFont| f.covers(script) || (script == "Kore" && f.covers("Hang"));
-    pdfcraft_fonts::CRAFT_FONTS.iter().filter(covers).find(full).or_else(|| pdfcraft_fonts::CRAFT_FONTS.iter().find(covers))
+    let script = |f: &CraftFont, s: &str| f.covers(s) || (s == "Kore" && f.covers("Hang"));
+    let mut order = vec![first];
+    // Traditional Chinese reads best in a Japanese face (its kanji keep the traditional forms),
+    // then in a Simplified one; Simplified, Japanese and Korean fall back the other way round.
+    order.extend(["Jpan", "Hant", "Hans", "Kore"].into_iter().filter(|s| *s != first));
+    let mut out: Vec<&'static CraftFont> = Vec::new();
+    // The Japanese document face first among the Japanese ones (Shippori Mincho).
+    let japanese = pdfcraft_fonts::document_japanese_font();
+    for cut in [false, true] {
+        for s in &order {
+            let mut faces: Vec<&'static CraftFont> =
+                pdfcraft_fonts::CRAFT_FONTS.iter().filter(|f| script(f, s) && f.style == "Regular" && f.family.ends_with(" UI") == cut).collect();
+            faces.sort_by_key(|f| !japanese.is_some_and(|j| std::ptr::eq(*f, j)));
+            for f in faces {
+                if !out.iter().any(|o| std::ptr::eq(*o, f)) {
+                    out.push(f);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether the standard faces draw `c` (WinAnsiEncoding holds it).
