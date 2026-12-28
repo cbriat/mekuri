@@ -5,8 +5,9 @@
 <h1 align="center">Mekuri</h1>
 
 <p align="center">
-  <b>Read PDF, EPUB, MOBI and DjVu. Present with speaker notes.</b><br>
-  A native PDF reader and editor for macOS, written in Rust. No account, no telemetry, no cloud.
+  <b>Read PDF, EPUB, MOBI and DjVu. Review, organize and present.</b><br>
+  A native PDF reader and editor for macOS, Linux and Windows, written in Rust. No account, no telemetry:<br>
+  nothing leaves your computer unless you ask a cloud model a question.
 </p>
 
 <p align="center">

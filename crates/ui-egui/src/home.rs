@@ -78,7 +78,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 36, right: 36, top: 28, bottom: 28 }).show(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Welcome to Mekuri")).font(theme::semibold(24.0)));
             ui.label(
-                egui::RichText::new(tl!("Read PDF, EPUB, MOBI and DjVu. Present with speaker notes.")).color(t.text_muted).font(theme::regular(14.0)),
+                egui::RichText::new(tl!("Read PDF, EPUB, MOBI and DjVu. Review, organize and present.")).color(t.text_muted).font(theme::regular(14.0)),
             );
             ui.add_space(14.0);
 

@@ -2,7 +2,7 @@
 Type=Application
 Name=Mekuri
 GenericName=PDF and Ebook Reader
-Comment=Read PDF, EPUB, MOBI and DjVu. Present with speaker notes.
+Comment=Read PDF, EPUB, MOBI and DjVu. Review, organize and present.
 Exec=mekuri %U
 TryExec=mekuri
 Icon=io.github.cbriat.mekuri
@@ -10,5 +10,5 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=io.github.cbriat.mekuri
 Categories=Office;Viewer;
-Keywords=pdf;epub;mobi;azw3;djvu;ebook;viewer;editor;presentation;
+Keywords=pdf;epub;mobi;azw3;djvu;ebook;viewer;editor;presentation;annotate;review;highlight;split;merge;ocr;latex;synctex;library;
 MimeType=application/pdf;application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;image/vnd.djvu;

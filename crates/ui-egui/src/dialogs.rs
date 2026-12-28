@@ -1741,7 +1741,7 @@ fn dialog_about(ui: &mut egui::Ui, req: &mut Pending) -> bool {
                 });
             });
             ui.add_space(6.0);
-            ui.label(tl!("Read PDF, EPUB, MOBI and DjVu. Present with speaker notes."));
+            ui.label(tl!("Read PDF, EPUB, MOBI and DjVu. Review, organize and present."));
             ui.label(tl!("A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0."));
             ui.label(
                 egui::RichText::new(
