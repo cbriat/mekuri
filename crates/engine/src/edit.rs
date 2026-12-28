@@ -73,6 +73,28 @@ pub enum Edit {
         which: PageBox,
         spec: BoxSpec,
     },
+    /// Remove White Margins: each listed page's crop box becomes the rectangle given for it
+    /// (default user space), as [`crate::page_scan`] measured what the page shows.
+    CropPagesTo {
+        crops: Vec<(usize, [f64; 4])>,
+    },
+    /// Resize Pages: `pages` get the size `width × height` points as displayed; what they show is
+    /// scaled to fit or kept at its size, centred, and their comments and destinations follow.
+    ResizePages {
+        pages: Vec<usize>,
+        width: f64,
+        height: f64,
+        fit: pdfcraft_organize::ResizeFit,
+        match_orientation: bool,
+    },
+    /// Merge Front and Back Scans. With `backs` (a file name and its bytes), that file's pages are
+    /// the backs of the document's pages; without, the document's own pages from `backs_at` are.
+    /// `reverse_backs` when the backs were scanned last page first.
+    InterleavePages {
+        backs: Option<(String, Arc<Vec<u8>>)>,
+        backs_at: usize,
+        reverse_backs: bool,
+    },
     /// Set or remove the page transition and display time of pages (ISO 32000-2 §12.4.4),
     /// Organize ▸ Page Transitions.
     SetTransition {

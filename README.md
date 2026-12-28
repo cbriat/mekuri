@@ -86,6 +86,38 @@ storage folder among them, as a grid of covers, and searches the text of all of 
 search hit opens the document at its page. The covers and text are kept in an index on your Mac
 (in Mekuri's folder under Application Support); nothing leaves it.
 
+## Pages
+
+The **Pages** menu reorders, rotates, inserts, extracts and deletes pages, combines files and splits
+documents. It also:
+
+- **removes white margins**, cropping each page to what it shows (Set page boxes brings them back);
+- **resizes pages** to A4, US Letter or any size, scaling what they show or centring it, with comments,
+  links and bookmarks kept on what they marked;
+- **merges front and back scans** from a one-sided scanner, from a second file or from the second half
+  of the document, backs scanned last page first by default;
+- **deletes blank pages** (a scanner's specks don't count as content) and **splits at blank pages**;
+- **finds duplicate pages**, keeping the first of each;
+- **splits several files** in one go, never over a file already in the folder;
+- saves **several pages per sheet or a booklet** as a PDF;
+- inserts pages **from the clipboard**, and copies pages **between documents** by dragging thumbnails
+  from one Organize grid to the other in split view.
+
+## Reading and reviewing
+
+- **Review notes:** the Comments panel's … menu ▸ Export review notes… writes your comments as Markdown,
+  page by page, with the passage each highlight marks quoted, ready for a referee report.
+- **Spelling** is checked as you type in comments, form fields and edited text (right-click a word for
+  corrections). English is built in; other languages use the Hunspell dictionaries installed on your
+  computer. Edit ▸ Check spelling as you type turns it off.
+- **Compare page ranges:** Compare Files can compare just some pages of each version, so a chapter can be
+  compared where it moved to.
+- **Rulers, guides and a loupe** (View menu) for checking figures and alignment.
+- **Read aloud** with your computer's voices (View ▸ Tools ▸ Prepare for accessibility).
+- **Ask about this document** (a side panel, off until you turn it on): your question and the
+  document's text go to Anthropic's Claude, with your own API key or `ant auth login` sign-in, and the
+  answer points to the pages it comes from. Nothing is sent until you ask.
+
 ## Everything else a PDF app should do
 
 - **Read:** continuous or single pages, two-page spreads, zoom and rotate, outline, thumbnails, full
@@ -95,7 +127,6 @@ search hit opens the document at its page. The covers and text are kept in an in
   and resize like any other.
 - **History:** File ▸ History (⌘Y) lists every document you have opened, kept in a JSON file you can read
   and edit. ⌘D shows where the open document is, with a link to its folder in Finder.
-- **Organize:** reorder, rotate, insert, extract and delete pages; combine files and split documents.
 - **Annotate and fill:** comments and highlights, forms, fill & sign, digital signatures.
 - **Edit and convert:** edit text and images, redact, optimize, export to Word and other formats, scan
   and recognize text (OCR), print.

@@ -58,6 +58,7 @@ mod dispatch;
 mod documents;
 mod error;
 mod json;
+mod page_tools;
 mod pages;
 mod paths;
 

@@ -52,6 +52,8 @@ pub enum RightPanel {
     Search,
     /// Compare files: the differences.
     Compare,
+    /// Ask about this document: questions answered from its text.
+    Ask,
 }
 
 /// Quick-action bar tools (the vertical floating strip).
@@ -108,6 +110,8 @@ pub enum Dialog {
     Highlights,
     /// File ▸ Library… (`crate::app::library`).
     Library,
+    /// Pages ▸ Remove white margins, Resize pages and the other page tools (`page_tools_ui`).
+    PageTool(crate::dialogs::page_tools_ui::PageTool),
     CreateImages,
     Properties(PropsTab),
     About,

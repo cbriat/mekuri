@@ -934,11 +934,11 @@ title = "Show or hide gaps between pages"
 area = "B"
 tier = "P2"
 milestone = "M3"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.page_gaps"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/view.rs::page_gaps_toggle_joins_edges_without_changing_the_document"]
+notes = "View ▸ Page display ▸ Show gaps between pages."
 
 [[feature]]
 id = "view.auto-scroll"
@@ -1066,11 +1066,11 @@ title = "Loupe magnifier tool"
 area = "B"
 tier = "P2"
 milestone = "M3"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.loupe"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::the_loupe_shows_the_page_under_the_pointer"]
+notes = "View ▸ Loupe: the page around the pointer at three times the view's size, drawn sharp for that size, in the corner away from the pointer. Not with a view rotated by a quarter? It still shows the page as the document has it."
 
 [[feature]]
 id = "view.pan-and-zoom"
@@ -1498,11 +1498,11 @@ title = "Search all PDFs in a folder"
 area = "B"
 tier = "P1"
 milestone = "M12"
-status = "planned"
-commands = []
+status = "partial"
+commands = ["file.library"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/library.rs::the_library_lists_its_folders_documents_and_finds_their_text"]
+notes = "Through the Library: add the folder, then search its index. No one-off search of a folder outside the Library."
 
 [[feature]]
 id = "view.search-boolean"
@@ -1522,11 +1522,11 @@ title = "Build and search a full-text index across files"
 area = "B"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["file.library"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/engine/src/library.rs::search_folds_case_and_spaces_and_tells_the_page", "crates/ui-egui/tests/it/library.rs::the_library_lists_its_folders_documents_and_finds_their_text"]
+notes = "File ▸ Library…: chosen folders (and Zotero storage) are indexed in the background with covers and page text; the search opens a document at the page found."
 
 [[feature]]
 id = "view.embedded-index"
@@ -1630,11 +1630,11 @@ title = "Rulers"
 area = "B"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.rulers"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::a_guide_is_dragged_out_of_the_ruler_and_back"]
+notes = "View ▸ Rulers and guides: rulers along the top and left of the view measure the page under the pointer from its top-left corner, in the unit chosen in Preferences, with the pointer marked. Not drawn while the view is rotated."
 
 [[feature]]
 id = "view.grid"
@@ -1654,11 +1654,11 @@ title = "Guides"
 area = "B"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.rulers", "view.clear_guides"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::a_guide_is_dragged_out_of_the_ruler_and_back"]
+notes = "Drag out of a ruler for a guide across every page shown; drag it to move it, back onto its ruler to remove it; View ▸ Clear guides removes them all. Guides belong to the view and are not saved. No snapping yet."
 
 [[feature]]
 id = "view.line-weights"
@@ -2654,11 +2654,11 @@ title = "Spell check in comments, form fields and edited text"
 area = "C"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["edit.spelling"]
+tools = ["text_check_spelling"]
+evidence = ["crates/engine/src/spelling.rs::a_misspelled_word_is_found_with_corrections_and_an_added_word_is_not", "crates/automation/tests/it/page_tools.rs::misspelled_words_are_found_with_corrections"]
+notes = "craft-proof: misspelled words get a wavy underline in comment and reply boxes, plain text form fields, edited and added text; right-click offers corrections and Add to dictionary. English always (Moby list, SCOWL with craft-i18n data); other languages need an installed Hunspell dictionary. Edit ▸ Check spelling as you type turns it off."
 
 [[feature]]
 id = "edit.spell-dictionaries"
@@ -2666,11 +2666,11 @@ title = "Spelling dictionaries per language and a user dictionary"
 area = "C"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "partial"
+commands = ["edit.spelling"]
+tools = ["text_check_spelling"]
+evidence = ["crates/engine/src/spelling.rs::a_misspelled_word_is_found_with_corrections_and_an_added_word_is_not"]
+notes = "A user dictionary (dictionary.txt beside the app's data) keeps words added from the right-click menu. Languages other than English come from installed Hunspell dictionaries; there is no dictionary manager or per-box language choice yet (boxes are checked in English)."
 
 [[feature]]
 id = "edit.format-panel"
@@ -2814,11 +2814,11 @@ title = "Insert pages from the clipboard"
 area = "D"
 tier = "P1"
 milestone = "M10"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["page.insert_clipboard"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::an_image_on_the_clipboard_goes_in_as_a_page"]
+notes = "Pages ▸ Insert pages from clipboard: an image (one page, its size) or text on the system clipboard goes in after the selection. Paste in Organize does the same when no pages were copied in Mekuri. Not in automation: the automation interface has no clipboard."
 
 [[feature]]
 id = "organize.insert-from-scanner"
@@ -2946,11 +2946,11 @@ title = "Drag pages between documents"
 area = "D"
 tier = "P2"
 milestone = "M4"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.organize"]
+tools = ["page_insert_file"]
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::pages_dragged_from_one_grid_to_the_other_pane_are_copied_there"]
+notes = "Split view with both documents in Organize: thumbnails dragged from one grid to the other are copied in at the gap they are dropped on (the source keeps them); a bar shows the gap. Encrypted sources that don't allow page extraction are refused."
 
 [[feature]]
 id = "organize.page-range-selection"
@@ -3030,11 +3030,11 @@ title = "Name split parts after bookmarks; never overwrite"
 area = "D"
 tier = "P2"
 milestone = "M4"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.split"]
+tools = ["doc_split"]
+evidence = ["crates/automation/tests/it/page_tools.rs::a_split_at_blank_pages_leaves_them_out_and_never_replaces_a_file"]
+notes = "Bookmark splits are named after the bookmark that starts each part; a file already in the chosen folder is never replaced: the part gets a number (desktop dialog and doc_split)."
 
 [[feature]]
 id = "organize.split-multiple-files"
@@ -3042,11 +3042,11 @@ title = "Split multiple files in one run"
 area = "D"
 tier = "P2"
 milestone = "M13"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.split_files"]
+tools = ["doc_split_files"]
+evidence = ["crates/automation/tests/it/page_tools.rs::several_files_are_split_the_same_way_in_one_run"]
+notes = "Pages ▸ Split several files…: every N pages, at top-level bookmarks or at blank pages, all into one folder, never over an existing file. A file that can't be opened is reported and the others are still split."
 
 [[feature]]
 id = "organize.combine-files"
@@ -3258,11 +3258,11 @@ title = "Remove white margins"
 area = "D"
 tier = "P2"
 milestone = "M4"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.trim_margins"]
+tools = ["page_trim_margins"]
+evidence = ["crates/engine/src/page_scan.rs::removing_white_margins_crops_each_page_to_what_it_shows", "crates/automation/tests/it/page_tools.rs::white_margins_are_cropped_off_and_blank_pages_left_alone", "crates/ui-egui/tests/it/page_tools.rs::white_margins_are_removed_from_every_page"]
+notes = "Pages ▸ Remove white margins…: each page is drawn small and its crop box set to what it shows, with a margin kept around it (default 6 pt); pages that show nothing are left as they are. Comments count as content. Nothing is deleted: Set page boxes brings the margins back. Runs in the background with progress."
 
 [[feature]]
 id = "organize.change-page-size"
@@ -3270,11 +3270,11 @@ title = "Change page size"
 area = "D"
 tier = "P2"
 milestone = "M11"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["page.resize"]
+tools = ["page_resize"]
+evidence = ["crates/organize/src/resize.rs::a_scaled_page_takes_the_new_size_and_its_comment_and_bookmark_stay_on_what_they_marked", "crates/engine/src/page_scan.rs::a_resized_page_shows_its_content_in_the_same_place_at_the_new_scale", "crates/automation/tests/it/page_tools.rs::pages_take_a_paper_size_by_name_and_keep_their_text", "crates/ui-egui/tests/it/page_tools.rs::pages_are_resized_to_the_chosen_paper"]
+notes = "Pages ▸ Resize pages…: a paper size from Print's list, a custom size, or the current page's; the content is scaled to fit (proportions kept, centred) or kept at its size and centred; landscape pages can keep their orientation. Comments, links, bookmarks and named destinations move with the content. Trim, bleed and art boxes are removed."
 
 [[feature]]
 id = "organize.page-transitions"
@@ -7167,7 +7167,7 @@ evidence = [
     "crates/engine/src/tests.rs::office_documents_convert_through_libreoffice_or_explain_why_not",
     "crates/engine/src/tests.rs::inline_conversions_refuse_office_documents_without_running_libreoffice",
     "crates/ui-egui/src/platform/open_worker/tests.rs::file_open_converts_an_office_document_on_the_worker",
-    "crates/ui-egui/src/platform/open_worker/tests.rs::the_open_picker_defaults_to_pdf_and_offers_images_office_text_djvu_and_all_files",
+    "crates/ui-egui/src/platform/open_worker/tests.rs::the_open_picker_defaults_to_pdf_and_offers_images_office_text_djvu_ebooks_and_all_files",
 ]
 notes = "File ▸ Open (desktop) opens Word, Excel, PowerPoint, OpenDocument and RTF files (Office documents filter; PDF stays the default) as new, unsaved PDFs, converted on the open worker by an installed LibreOffice run headless in a private temporary folder with a fresh profile (macros disabled, untrusted links blocked, Writer and Calc linked content never updated) and stopped after 120 s. Found through PDFCRAFT_SOFFICE, the PATH, or the usual install folders; without it the user is told LibreOffice is needed. The automation tools that convert files (doc_create_multiple, doc_combine, batch convert) take Office documents too. Not yet: Insert pages, Combine files and Create ▸ Multiple files in the app refuse Office documents (they convert on the frame thread) and point to File ▸ Open; no Create ▸ From Office command or conversion settings; Visio and Publisher; the web build; layout fidelity is LibreOffice's, not measured against Acrobat; Impress has no link-update setting and the process's network access isn't sandboxed (synthetic linked sections, pictures and cell references made no connection with LibreOffice 26.8.1); the real-conversion tests skip where LibreOffice isn't installed, CI included."
 
@@ -9394,11 +9394,11 @@ title = "Read out loud (platform TTS)"
 area = "M"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.read_aloud", "view.stop_reading"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/page_tools.rs::reading_aloud_goes_page_by_page_and_stops_when_asked"]
+notes = "View ▸ Tools ▸ Prepare for accessibility ▸ Read aloud from this page: the system's voice (say on macOS, spd-say or espeak-ng on Linux, Windows' speech synthesizer) reads page by page, turning to each; Stop reading aloud ends it. No voice, pitch or speed settings yet."
 
 [[feature]]
 id = "a11y.read-aloud-options"
@@ -9518,11 +9518,11 @@ title = "Compare page ranges"
 area = "N"
 tier = "P2"
 milestone = "M12"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["doc.compare"]
+tools = ["doc_compare", "doc_compare_report", "doc_compare_mark"]
+evidence = ["crates/automation/tests/it/page_tools.rs::a_moved_chapter_is_compared_with_itself"]
+notes = "Compare Files ▸ Old file pages with Pages: just those pages of each file are compared, as documents of their own, so a chapter can be compared where it moved to; the visual compare pairs the chosen pages in order. Pages alone keeps the earlier behaviour (whole text, changes on those pages)."
 
 [[feature]]
 id = "misc.compare-scanned"
@@ -9842,11 +9842,11 @@ title = "AI provider interface (local model or own endpoint), off by default"
 area = "N"
 tier = "P2"
 milestone = "M13"
-status = "planned"
+status = "partial"
 commands = []
-tools = []
-evidence = []
-notes = ""
+tools = ["doc_ask"]
+evidence = ["crates/engine/src/ask.rs::a_question_is_sent_signed_and_its_answer_read"]
+notes = "Off by default, the person's own Anthropic credential and model name. Missing: local models and other providers."
 
 [[feature]]
 id = "misc.ai-summary"
@@ -9866,11 +9866,11 @@ title = "Ask questions with citations to pages"
 area = "N"
 tier = "P2"
 milestone = "M13"
-status = "planned"
+status = "shipped"
 commands = []
-tools = []
-evidence = []
-notes = ""
+tools = ["doc_ask"]
+evidence = ["crates/engine/src/ask.rs::citations_name_the_page_they_quote", "crates/engine/src/ask.rs::a_question_is_sent_signed_and_its_answer_read", "crates/ui-egui/tests/it/page_tools.rs::a_question_is_answered_with_a_button_to_the_page_it_cites"]
+notes = "Side panel Ask about this document: off until turned on; the document's text (one block per page, with citations on) and the question go to Anthropic's Messages API (claude-opus-5-5 by default), signed with a key typed in the panel (kept for the run only), ANTHROPIC_API_KEY or an ant auth login sign-in. Answers show buttons for the pages they cite; follow-up questions reuse the cached document. Refused when copying text isn't allowed or the text is too long for one request."
 
 [[feature]]
 id = "misc.ai-conversational-edit"
@@ -10471,3 +10471,51 @@ commands = []
 tools = []
 evidence = []
 notes = ""
+
+[[feature]]
+id = "organize.delete-blank-pages"
+title = "Delete blank pages; split at blank pages"
+area = "D"
+tier = "P2"
+milestone = "M4"
+status = "shipped"
+commands = ["page.delete_blank", "page.split"]
+tools = ["page_find_blank", "doc_split"]
+evidence = ["crates/engine/src/page_scan.rs::a_page_with_a_few_specks_is_blank_and_one_with_a_page_number_is_not", "crates/automation/tests/it/page_tools.rs::blank_and_duplicate_pages_are_found_and_deleted", "crates/ui-egui/tests/it/page_tools.rs::blank_pages_are_found_and_one_can_be_kept"]
+notes = "Pages ▸ Delete blank pages…: pages are drawn small and judged by how much ink they show (only empty pages, a scanner's specks, or nearly empty), listed so any can be kept, then deleted. Split document ▸ At blank pages starts a part after each run of blank pages and leaves them out."
+
+[[feature]]
+id = "organize.find-duplicate-pages"
+title = "Find duplicate pages"
+area = "D"
+tier = "P2"
+milestone = "M4"
+status = "shipped"
+commands = ["page.find_duplicates"]
+tools = ["page_find_duplicates"]
+evidence = ["crates/engine/src/page_scan.rs::equal_pages_are_grouped_and_pages_differing_by_a_line_are_not", "crates/automation/tests/it/page_tools.rs::blank_and_duplicate_pages_are_found_and_deleted", "crates/ui-egui/tests/it/page_tools.rs::duplicate_pages_are_found_and_the_copies_deleted"]
+notes = "Pages that look the same (same shape, a 48 × 64 grid of greys that differs nowhere by more than a little) are grouped; the first of each stays and the copies can be deleted. Blank pages are left out. Two scans of one sheet are not alike enough to be found."
+
+[[feature]]
+id = "organize.merge-front-back-scans"
+title = "Merge front and back scans"
+area = "D"
+tier = "P2"
+milestone = "M4"
+status = "shipped"
+commands = ["page.interleave"]
+tools = ["page_interleave"]
+evidence = ["crates/organize/src/resize.rs::backs_scanned_from_a_turned_over_stack_land_behind_their_fronts", "crates/engine/src/page_scan.rs::backs_from_another_file_land_behind_their_fronts", "crates/ui-egui/tests/it/page_tools.rs::the_backs_in_the_second_half_go_behind_their_fronts"]
+notes = "Pages ▸ Merge front and back scans…: the backs from another file, or from a page of this one on, go behind their fronts; backs scanned last page first (a turned-over stack) by default. Extra pages of the longer pass go at the end. One undoable step."
+
+[[feature]]
+id = "comment.review-notes"
+title = "Export review notes (comments as Markdown)"
+area = "E"
+tier = "P2"
+milestone = "M6"
+status = "shipped"
+commands = ["comment.review_notes"]
+tools = ["comment_review_notes"]
+evidence = ["crates/engine/src/review_notes.rs::highlights_are_quoted_with_their_note_and_replies_by_page", "crates/automation/tests/it/page_tools.rs::review_notes_quote_highlights_with_their_notes_and_replies"]
+notes = "Comments panel ▸ … ▸ Export review notes…: a Markdown list by page in reading order, each comment's kind and author, the passage a text markup covers quoted (words divided at line ends joined), its note and replies, for a referee report."

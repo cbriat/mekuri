@@ -10,6 +10,33 @@ use crate::page_keys::PageKeys;
 /// the size on every frame, and a slightly soft or slightly large image is fine meanwhile.
 const GRID_SHARP: std::ops::RangeInclusive<f32> = 0.9..=1.6;
 
+/// Pages dragged out of one document's page grid, for the grid of another document (the other
+/// pane of a split view) to take: published while the pointer is outside the grid they came from,
+/// and with where and when they were let go once they are.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PageDrag {
+    pub from: pdfcraft_engine::DocId,
+    pub pages: Vec<usize>,
+    pub dropped: Option<(Pos2, u64)>,
+}
+
+/// Pages one grid took from another: the app copies them into document `to` at gap `at`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PageDropTaken {
+    pub from: pdfcraft_engine::DocId,
+    pub pages: Vec<usize>,
+    pub to: pdfcraft_engine::DocId,
+    pub at: usize,
+}
+
+pub(crate) fn page_drag_id() -> egui::Id {
+    egui::Id::unique("mekuri-page-drag")
+}
+
+pub(crate) fn page_drop_id() -> egui::Id {
+    egui::Id::unique("mekuri-page-drop")
+}
+
 /// Whether an image `have` device pixels wide is good enough to draw `want` pixels wide.
 pub(super) fn sharp_enough(have: u32, want: f32) -> bool {
     want > 0.0 && GRID_SHARP.contains(&(have as f32 / want))
@@ -218,6 +245,77 @@ fn apply_auto_scroll(ui: &mut egui::Ui, middle_gesture: bool, auto_delta: Vec2) 
     if auto_delta != Vec2::ZERO {
         ui.scroll_with_delta_animation(auto_delta, egui::style::ScrollAnimation::none());
     }
+}
+
+/// Pages another document's grid drags in ([`take_pages_from_another_grid`]), and this grid's
+/// dragged past its edge ([`drag_out_of_grid`]). Returns whether this grid's are outside it.
+fn drag_between_grids(view: &mut DocView, editable: bool, cells: &[(usize, Rect)], viewport: Rect, drop: bool, ui: &egui::Ui, t: &Tokens) -> bool {
+    take_pages_from_another_grid(view, editable, cells, viewport, ui, t);
+    drag_out_of_grid(view, drop, viewport, ui)
+}
+
+/// Pages dragged past this grid's edge are offered to another document's grid
+/// ([`PageDrag`]); back inside, the offer is withdrawn. Returns whether they are outside.
+fn drag_out_of_grid(view: &mut DocView, drop: bool, viewport: Rect, ui: &egui::Ui) -> bool {
+    let (Some(pages), Some(p)) = (view.org_drag.clone(), ui.input(|i| i.pointer.hover_pos())) else { return false };
+    if viewport.contains(p) {
+        if ui.ctx().data(|d| d.get_temp::<PageDrag>(page_drag_id())).is_some_and(|d| d.from == view.id) {
+            ui.ctx().data_mut(|d| d.remove::<PageDrag>(page_drag_id()));
+        }
+        return false;
+    }
+    let pass = ui.ctx().cumulative_pass_nr();
+    let dragged = PageDrag { from: view.id, pages, dropped: drop.then_some((p, pass)) };
+    ui.ctx().data_mut(|d| d.insert_temp(page_drag_id(), dragged));
+    if drop {
+        view.org_drag = None;
+    }
+    true
+}
+
+/// The pages another document's grid is dragging: while the pointer is over this grid, a bar
+/// at the gap they would go to; once they are let go here, a [`PageDropTaken`] for the app.
+fn take_pages_from_another_grid(view: &DocView, editable: bool, cells: &[(usize, Rect)], viewport: Rect, ui: &egui::Ui, t: &Tokens) {
+    let ctx = ui.ctx();
+    let Some(dragged) = ctx.data(|d| d.get_temp::<PageDrag>(page_drag_id())) else { return };
+    let pass = ctx.cumulative_pass_nr();
+    // A drop no grid took, or a drag whose grid has gone: forget it.
+    let stale = match dragged.dropped {
+        Some((_, at)) => pass > at + 2,
+        None => !ctx.input(|i| i.pointer.any_down()),
+    };
+    if stale {
+        ctx.data_mut(|d| d.remove::<PageDrag>(page_drag_id()));
+        return;
+    }
+    if dragged.from == view.id || !editable {
+        return;
+    }
+    let at = dragged.dropped.map(|(p, _)| p).or_else(|| ctx.input(|i| i.pointer.hover_pos()));
+    let Some(p) = at.filter(|p| viewport.contains(*p)) else { return };
+    let Some(gap) = drop_gap(cells, p) else { return };
+    if dragged.dropped.is_some() {
+        ctx.data_mut(|d| {
+            d.remove::<PageDrag>(page_drag_id());
+            d.insert_temp(page_drop_id(), PageDropTaken { from: dragged.from, pages: dragged.pages, to: view.id, at: gap });
+        });
+        return;
+    }
+    let x = match cells.iter().find(|(i, _)| *i == gap) {
+        Some((_, r)) => r.left() + 3.0,
+        None => cells.last().map_or(0.0, |(_, r)| r.right() - 3.0),
+    };
+    let row = cells.iter().find(|(i, _)| *i == gap).or(cells.last()).map(|(_, r)| r.y_range()).unwrap_or(egui::Rangef::new(0.0, 0.0));
+    ui.painter().line_segment([pos2(x, row.min + 10.0), pos2(x, row.max - 10.0)], Stroke::new(3.0, t.accent));
+    let n = dragged.pages.len();
+    ui.painter().text(
+        p + vec2(14.0, 14.0),
+        Align2::LEFT_TOP,
+        if n == 1 { tl!("Copy 1 page here").to_string() } else { crate::i18n::fmt(tl!("Copy {n} pages here"), &[("n", &n.to_string())]) },
+        theme::medium(12.0),
+        t.accent_text,
+    );
+    ctx.request_repaint();
 }
 
 /// Drag pages to move them (the selection, or the page grabbed); `drop` is set when the drag ends.
@@ -468,8 +566,10 @@ pub(super) fn organize_grid(
                 view.pending_action = Some(ViewAction::InsertFromFileAt(i + 1));
             }
         }
-        // While dragging: the gap the pages would go to, drawn as a bar.
-        if let (Some(pages), Some(p)) = (view.org_drag.clone(), ui.input(|i| i.pointer.hover_pos())) {
+        // Pages dragged between this grid and another document's (a copy goes in).
+        let outside = drag_between_grids(view, editable, &cells, viewport, drop, ui, t);
+        let pointer = ui.input(|i| i.pointer.hover_pos()).filter(|_| !outside);
+        if let (Some(pages), Some(p)) = (view.org_drag.clone(), pointer) {
             // Ctrl (Option on macOS) held over the drop copies the pages; see #2997.
             let copying = copy_modifier(ui.ctx(), &ui.input(|i| i.modifiers));
             if let Some(gap) = drop_gap(&cells, p) {

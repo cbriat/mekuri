@@ -96,6 +96,7 @@ mod platform;
 pub mod presenter;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_dialog;
+pub(crate) mod spell;
 mod state;
 mod tools;
 mod workflows;
@@ -202,6 +203,7 @@ use widgets::icon_data;
 pub use widgets::icons;
 use workflows::a11y_ui;
 use workflows::actions_ui;
+use workflows::ask_ui;
 use workflows::combine_grid;
 use workflows::combine_ui;
 use workflows::compare_ui;
@@ -654,6 +656,8 @@ pub struct PdfCraftApp {
     pub export_dir_override: Option<String>,
     /// Split dialog settings.
     pub split_draft: SplitDraft,
+    /// Pages ▸ Remove white margins and the other page tools: their settings and background work.
+    pub(crate) page_tools: dialogs::page_tools_ui::PageToolsState,
     pub extract_draft: ExtractDraft,
     pub rotate_draft: RotateDraft,
     /// Summarize Comments: sort order.
@@ -706,6 +710,20 @@ pub struct PdfCraftApp {
     pub compare_old: Option<DocId>,
     /// The Compare Files dialog's Pages field: the new file's pages to compare, empty for all.
     pub compare_pages: String,
+    /// Compare Files ▸ Old file pages: the pages of the older version to compare (empty: all).
+    pub compare_old_pages: String,
+    /// Ask about this document: its settings, conversations and the question being answered.
+    pub(crate) ask: ask_ui::AskState,
+    /// Where Ask sends questions, in place of Anthropic's API (tests).
+    pub ask_endpoint: Option<String>,
+    /// View ▸ Read aloud: the page being read, while it is.
+    pub(crate) reading: Option<app::read_aloud::Reading>,
+    /// The speech program and its arguments, in place of the platform's (tests).
+    pub speech_override: Option<Vec<String>>,
+    /// View ▸ Rulers and guides, and View ▸ Loupe.
+    pub rulers: bool,
+    pub loupe: bool,
+    pub(crate) loupe_cache: Option<canvas::rulers::LoupeCache>,
     pub compare: Option<compare_ui::CompareState>,
     /// The JavaScript console and the Document JavaScripts draft.
     pub js_console: js_ui::JsConsole,

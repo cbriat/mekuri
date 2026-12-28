@@ -19,6 +19,7 @@ mod keys;
 pub(crate) mod library;
 mod links;
 mod prefs;
+pub(crate) mod read_aloud;
 pub(crate) mod synctex;
 mod window;
 
@@ -246,6 +247,7 @@ impl PdfCraftApp {
             pick_override: None,
             export_dir_override: None,
             split_draft: SplitDraft::default(),
+            page_tools: Default::default(),
             extract_draft: ExtractDraft::default(),
             rotate_draft: RotateDraft::default(),
             summary_sort: Default::default(),
@@ -275,6 +277,14 @@ impl PdfCraftApp {
             pdfa: Default::default(),
             compare_old: None,
             compare_pages: String::new(),
+            compare_old_pages: String::new(),
+            ask: Default::default(),
+            ask_endpoint: None,
+            reading: None,
+            speech_override: None,
+            rulers: false,
+            loupe: false,
+            loupe_cache: None,
             compare: None,
             js_console: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -802,6 +812,8 @@ impl PdfCraftApp {
         self.apply_pending_source();
         self.find_highlights();
         self.poll_print();
+        self.poll_reading();
+        self.poll_ask();
         // Shortcuts deferred last frame: the text field has taken that frame's typing since.
         let deferred = std::mem::take(&mut self.deferred_commands);
         self.native_menu_clicks(ctx);

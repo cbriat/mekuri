@@ -67,6 +67,7 @@ mod object_selection;
 mod ocr;
 mod open_action;
 mod organize_drag;
+mod page_tools;
 mod pageboxes;
 mod panel_snapshots;
 mod paragraph_spacing;

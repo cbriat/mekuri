@@ -27,6 +27,10 @@ pub enum FilePurpose {
     CreateMultipleSeparate,
     /// Find text and redact ▸ Import list: a text file with one word or phrase per line.
     RedactWords,
+    /// Pages ▸ Merge front and back scans: the file of the backs.
+    InterleaveBacks,
+    /// Pages ▸ Split several files.
+    SplitFiles,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -180,6 +184,8 @@ pub enum SplitMode {
     Selection,
     Size,
     Bookmarks,
+    /// At blank pages, which are left out.
+    Blank,
 }
 
 /// What Split does once confirmed.
@@ -188,6 +194,8 @@ pub enum SplitPlan {
     By(SplitBy),
     Size(usize),
     Bookmarks,
+    /// The pages (0-based) of each part, in order (at blank pages).
+    Parts(Vec<Vec<usize>>),
 }
 
 /// Organize ▸ Extract options.
@@ -585,6 +593,13 @@ impl PdfCraftApp {
                 }
             }
             FilePurpose::Combine => self.stage_combine(files),
+            FilePurpose::InterleaveBacks => {
+                if let Some((name, bytes)) = files.into_iter().next() {
+                    self.page_tools.backs = Some((name, Arc::new(bytes)));
+                    self.page_tools.backs_from_file = true;
+                }
+            }
+            FilePurpose::SplitFiles => self.page_tools.files.extend(files.into_iter().map(|(name, bytes)| (name, Arc::new(bytes)))),
             FilePurpose::InsertPages => self.insert_files(files),
             FilePurpose::ReplacePages => {
                 if let Some((name, bytes)) = files.into_iter().next() {
@@ -792,18 +807,9 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let write = move |app: &mut Self, dir: std::path::PathBuf| {
-                for (name, bytes) in &named {
-                    if let Err(e) = crate::editing::write_atomically(&dir.join(name).to_string_lossy(), bytes) {
-                        app.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", &e.to_string())]);
-                        return;
-                    }
+                if app.write_into(&dir, &named) {
+                    after(app);
                 }
-                if named.len() == 1 {
-                    app.notify_fmt("Wrote 1 file to {dir}", &[("dir", &dir.display().to_string())]);
-                } else {
-                    app.notify_fmt("Wrote {n} files to {dir}", &[("n", &named.len().to_string()), ("dir", &dir.display().to_string())]);
-                }
-                after(app);
             };
             match &self.export_dir_override {
                 Some(d) => write(self, std::path::PathBuf::from(d)),
@@ -823,6 +829,63 @@ impl PdfCraftApp {
             }
             after(self);
         }
+    }
+
+    /// Write `named` into `dir` and say so; `false` when a file couldn't be written.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_into(&mut self, dir: &std::path::Path, named: &[(String, Arc<Vec<u8>>)]) -> bool {
+        for (name, bytes) in named {
+            if let Err(e) = crate::editing::write_atomically(&dir.join(name).to_string_lossy(), bytes) {
+                self.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", &e.to_string())]);
+                return false;
+            }
+        }
+        if named.len() == 1 {
+            self.notify_fmt("Wrote 1 file to {dir}", &[("dir", &dir.display().to_string())]);
+        } else {
+            self.notify_fmt("Wrote {n} files to {dir}", &[("n", &named.len().to_string()), ("dir", &dir.display().to_string())]);
+        }
+        true
+    }
+
+    /// [`Self::write_files`], but a file already in the chosen folder is never replaced: the new
+    /// one gets " (2)", " (3)"… before its extension (Split document, Split several files).
+    pub(crate) fn write_files_unique(&mut self, named: Vec<(String, Arc<Vec<u8>>)>, title: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let unique = move |dir: &std::path::Path, named: Vec<(String, Arc<Vec<u8>>)>| -> Vec<(String, Arc<Vec<u8>>)> {
+                let mut used = std::collections::HashSet::new();
+                named
+                    .into_iter()
+                    .map(|(name, bytes)| {
+                        let (stem, ext) = name.rsplit_once('.').map_or((name.as_str(), ""), |(s, e)| (s, e));
+                        let mut candidate = name.clone();
+                        let mut n = 1;
+                        while dir.join(&candidate).exists() || !used.insert(candidate.to_lowercase()) {
+                            n += 1;
+                            candidate = if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") };
+                        }
+                        (candidate, bytes)
+                    })
+                    .collect()
+            };
+            if let Some((name, _)) = named.iter().find(|(name, _)| !is_plain_file_name(name)) {
+                self.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", tl!("the name is not a plain file name"))]);
+                return;
+            }
+            let write = move |app: &mut Self, dir: std::path::PathBuf| {
+                let named = unique(&dir, named);
+                app.write_into(&dir, &named);
+            };
+            match self.export_dir_override.clone() {
+                Some(dir) => write(self, std::path::PathBuf::from(dir)),
+                None => {
+                    self.ask_one(crate::pickers::Ask::Folder(rfd::AsyncFileDialog::new().set_title(title)), None, write);
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.write_files(&named, title);
     }
 
     /// Pages ▸ Rotate Pages with the dialog's range and filters.
@@ -861,6 +924,17 @@ impl PdfCraftApp {
                 let cuts: Vec<usize> = marks.iter().map(|m| m.0).collect();
                 (self.session.split(id, &SplitBy::Before(cuts)), marks)
             }
+            SplitPlan::Parts(parts) => (
+                parts
+                    .iter()
+                    .filter(|p| !p.is_empty())
+                    .map(|p| {
+                        let (first, last) = (p.first().copied().unwrap_or(0), p.last().copied().unwrap_or(0));
+                        self.session.extract(id, p).map(|bytes| (first + 1, last + 1, bytes))
+                    })
+                    .collect(),
+                Vec::new(),
+            ),
         };
         let parts = match parts {
             Ok(p) => p,
@@ -891,7 +965,7 @@ impl PdfCraftApp {
                 (unique, bytes)
             })
             .collect();
-        self.write_files(&named, "Choose a folder for the split files");
+        self.write_files_unique(named, "Choose a folder for the split files");
     }
 
     /// Summarize Comments: make the summary and open it as a new document.
@@ -1073,6 +1147,44 @@ impl PdfCraftApp {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = crate::editing::download("report.csv", csv.as_bytes());
+    }
+
+    /// Comments ▸ Export review notes: the comments as a Markdown list, by page, with the
+    /// passages they mark quoted, to paste into a review.
+    pub fn export_review_notes(&mut self) {
+        let Some((_, id)) = self.active_ids() else { return };
+        let Some(doc) = self.session.get(id) else { return };
+        let stem = strip_pdf(&doc.name).to_string();
+        let notes = match self.session.review_notes(id) {
+            Ok(n) => n,
+            Err(e) => {
+                self.notify_error(e);
+                return;
+            }
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let write =
+                move |app: &mut Self, path: std::path::PathBuf| match crate::editing::write_atomically(&path.to_string_lossy(), notes.as_bytes()) {
+                    Ok(()) => app.notify_fmt("Exported to {path}", &[("path", &path.display().to_string())]),
+                    Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
+                };
+            match self.save_override.clone() {
+                Some(p) => write(self, p.into()),
+                None => {
+                    let d = rfd::AsyncFileDialog::new()
+                        .set_title(tl!("Export review notes"))
+                        .set_file_name(format!("{stem} - review notes.md"))
+                        .add_filter_any_case("Markdown", &["md"])
+                        .add_filter_any_case(tl!("Text").to_string(), &["txt"]);
+                    self.ask_one(crate::pickers::Ask::Save(d), None, write);
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Err(e) = crate::editing::download(&format!("{stem} - review notes.md"), notes.as_bytes()) {
+            self.notify_fmt("Couldn't download {name}: {e}", &[("name", &stem), ("e", &e.to_string())]);
+        }
     }
 
     pub fn export_data_dialog(&mut self, comments: bool, fields: bool) {

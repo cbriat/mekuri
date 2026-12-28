@@ -809,6 +809,7 @@ pub(crate) fn header_controls(ui: &mut egui::Ui, info: &DocInfo, view: &mut DocV
         for (id, label) in [
             ("comment.hide_all", if hidden { tl!("Show all comments") } else { tl!("Hide all comments") }),
             ("comment.summarize", tl!("Create PDF comment summary…")),
+            ("comment.review_notes", tl!("Export review notes…")),
             ("comment.export", tl!("Export all to data file…")),
             ("comment.import", tl!("Import comments…")),
         ] {

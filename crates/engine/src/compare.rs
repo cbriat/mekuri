@@ -72,9 +72,27 @@ impl Session {
         Ok(c)
     }
 
-    /// Visual compare: regions where page n of `new` looks different from page n of `old`
-    /// (rendered at `dpi`), as (page, user-space box in `new`).
-    pub fn compare_visual(&self, old: DocId, new: DocId, dpi: f32) -> Result<Vec<(usize, [f64; 4])>, EditError> {
+    /// Compare page ranges: the text of `old_pages` of `old` with that of `new_pages` of `new`
+    /// (0-based; empty: every page), as if each were a document of its own, so a chapter can be
+    /// compared with the same chapter where it moved to. Without `old_pages` it is
+    /// [`Session::compare_pages`]: the whole text, the changes on `new_pages` kept.
+    pub fn compare_ranges(&self, old: DocId, new: DocId, old_pages: &[usize], new_pages: &[usize]) -> Result<Comparison, EditError> {
+        if old_pages.is_empty() {
+            return self.compare_pages(old, new, new_pages);
+        }
+        let a = self.get(old).ok_or(EditError::NoDocument)?;
+        let b = self.get(new).ok_or(EditError::NoDocument)?;
+        a.check_copying()?;
+        b.check_copying()?;
+        let keep = |words: Vec<pdfcraft_compare::Word>, pages: &[usize]| -> Vec<pdfcraft_compare::Word> {
+            if pages.is_empty() { words } else { words.into_iter().filter(|w| pages.contains(&w.page)).collect() }
+        };
+        Ok(pdfcraft_compare::compare(&keep(a.words(), old_pages), &keep(b.words(), new_pages)))
+    }
+
+    /// Visual compare of chosen page pairs: (page of `old`, page of `new`), each pair as
+    /// [`Session::compare_visual`] compares page n with page n.
+    pub fn compare_visual_pairs(&self, old: DocId, new: DocId, pairs: &[(usize, usize)], dpi: f32) -> Result<Vec<(usize, [f64; 4])>, EditError> {
         let a = self.get(old).ok_or(EditError::NoDocument)?;
         let b = self.get(new).ok_or(EditError::NoDocument)?;
         let renderer = |d: &crate::Document| {
@@ -86,9 +104,15 @@ impl Session {
         let (mut ra, mut rb) = (renderer(a), renderer(b));
         let scale = dpi.clamp(18.0, 150.0) / 72.0;
         let mut out = Vec::new();
-        for (page, info) in b.info.pages.iter().enumerate().take(a.info.pages.len()) {
-            let req = pdfcraft_render::RenderRequest { page, scale, ..Default::default() };
-            let (x, y) = (ra.render(req), rb.render(req));
+        for &(po, pn) in pairs {
+            let Some(info) = b.info.pages.get(pn) else { continue };
+            if po >= a.info.pages.len() {
+                continue;
+            }
+            let (x, y) = (
+                ra.render(pdfcraft_render::RenderRequest { page: po, scale, ..Default::default() }),
+                rb.render(pdfcraft_render::RenderRequest { page: pn, scale, ..Default::default() }),
+            );
             if x.error.is_some() || y.error.is_some() {
                 continue;
             }
@@ -96,10 +120,19 @@ impl Session {
             for r in pdfcraft_compare::visual_regions((&y.rgba, y.width, y.height), (&x.rgba, x.width, x.height), 24) {
                 let p = info.view_to_user(r[0] as f32 / s, r[1] as f32 / s);
                 let q = info.view_to_user(r[2] as f32 / s, r[3] as f32 / s);
-                out.push((page, [p[0].min(q[0]) as f64, p[1].min(q[1]) as f64, p[0].max(q[0]) as f64, p[1].max(q[1]) as f64]));
+                out.push((pn, [p[0].min(q[0]) as f64, p[1].min(q[1]) as f64, p[0].max(q[0]) as f64, p[1].max(q[1]) as f64]));
             }
         }
         Ok(out)
+    }
+
+    /// Visual compare: regions where page n of `new` looks different from page n of `old`
+    /// (rendered at `dpi`), as (page, user-space box in `new`).
+    pub fn compare_visual(&self, old: DocId, new: DocId, dpi: f32) -> Result<Vec<(usize, [f64; 4])>, EditError> {
+        let a = self.get(old).ok_or(EditError::NoDocument)?;
+        let b = self.get(new).ok_or(EditError::NoDocument)?;
+        let pairs: Vec<(usize, usize)> = (0..a.info.pages.len().min(b.info.pages.len())).map(|p| (p, p)).collect();
+        self.compare_visual_pairs(old, new, &pairs, dpi)
     }
 
     /// The compare report as a new PDF (not opened).
@@ -109,7 +142,12 @@ impl Session {
 
     /// [`Session::compare_report`] of the changes on `pages` ([`Session::compare_pages`]).
     pub fn compare_report_of(&self, old: DocId, new: DocId, pages: &[usize]) -> Result<Arc<Vec<u8>>, EditError> {
-        let c = self.compare_pages(old, new, pages)?;
+        self.compare_report_ranges(old, new, &[], pages)
+    }
+
+    /// [`Session::compare_report`] of [`Session::compare_ranges`].
+    pub fn compare_report_ranges(&self, old: DocId, new: DocId, old_pages: &[usize], pages: &[usize]) -> Result<Arc<Vec<u8>>, EditError> {
+        let c = self.compare_ranges(old, new, old_pages, pages)?;
         let name = |id| self.get(id).map(|d| d.name.clone()).unwrap_or_default();
         self.create_report("Compare Report", &pdfcraft_compare::report(&c, &name(old), &name(new)))
     }
@@ -123,7 +161,12 @@ impl Session {
 
     /// [`Session::mark_differences`] of the changes on `pages` ([`Session::compare_pages`]).
     pub fn mark_differences_of(&mut self, old: DocId, new: DocId, pages: &[usize]) -> Result<usize, EditError> {
-        let c = self.compare_pages(old, new, pages)?;
+        self.mark_differences_ranges(old, new, &[], pages)
+    }
+
+    /// [`Session::mark_differences`] of [`Session::compare_ranges`].
+    pub fn mark_differences_ranges(&mut self, old: DocId, new: DocId, old_pages: &[usize], pages: &[usize]) -> Result<usize, EditError> {
+        let c = self.compare_ranges(old, new, old_pages, pages)?;
         let mut edits = Vec::new();
         for ch in &c.changes {
             let color = colour(ch.kind);

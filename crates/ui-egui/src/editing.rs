@@ -543,6 +543,7 @@ impl PdfCraftApp {
     /// Apply any edit a view queued this frame (organize toolbar, keys).
     /// Returns false when a field refused the typing queued for it (its editor is open again).
     pub(crate) fn process_pending_edits(&mut self) -> bool {
+        self.take_dropped_pages();
         let Some(i) = self.active else { return true };
         // Split view: the other pane's tab can hold an edit too (its field committed when the
         // click that brought this pane forward took the focus). It goes in first, as it came first.
@@ -780,10 +781,38 @@ impl PdfCraftApp {
         }
     }
 
+    /// Pages dragged from one document's page grid and let go on another's (split view): a copy
+    /// of them goes in at the gap, and that document's tab comes forward with them selected.
+    fn take_dropped_pages(&mut self) {
+        let Some(ctx) = self.ctx.clone() else { return };
+        use crate::canvas::organize::{PageDropTaken, page_drop_id};
+        let Some(drop) = ctx.data_mut(|d| {
+            let taken = d.get_temp::<PageDropTaken>(page_drop_id());
+            d.remove::<PageDropTaken>(page_drop_id());
+            taken
+        }) else {
+            return;
+        };
+        let (Some(source), Some(target)) = (self.session.get(drop.from), self.views.iter().position(|v| v.id == drop.to)) else { return };
+        let (name, bytes) = (source.name.clone(), source.bytes.clone());
+        if source.allows_page_extraction() {
+            self.active = Some(target);
+            let count = drop.pages.len();
+            let edit =
+                Edit::InsertPagesFrom { name, bytes, pages: Some(drop.pages), at: drop.at, field_conflicts: pdfcraft_engine::FieldConflicts::Rename };
+            if self.apply_edit(edit) {
+                self.views[target].select_pages(&(drop.at..drop.at + count).collect::<Vec<_>>());
+            }
+        } else {
+            self.notify_tr("That document's security doesn't allow copying its pages");
+        }
+    }
+
     /// Organize ▸ Paste: insert the copied pages after the selection (or the current page).
     pub fn paste_pages(&mut self) {
+        // Without pages copied here, what another app copied (an image, text) goes in as pages.
         let Some(clip) = self.page_clipboard.clone() else {
-            self.notify_tr("Copy or cut pages first");
+            self.insert_from_clipboard();
             return;
         };
         let Some(i) = self.active else { return };

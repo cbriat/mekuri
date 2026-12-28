@@ -109,6 +109,9 @@ impl PdfCraftApp {
             "source_editor_command": self.source_editor_command,
             "book_text_size": self.session.book_text_size(),
             "book_spreads": self.book_spreads,
+            "spelling": crate::spell::enabled(),
+            "ask_enabled": self.ask.enabled,
+            "ask_model": self.ask.model,
             "library_folders": self.library.folders,
             "scroll_speed": self.scroll_speed,
             "invert_middle_drag": self.invert_middle_drag,
@@ -278,6 +281,15 @@ impl PdfCraftApp {
         }
         if let Some(size) = v["book_text_size"].as_f64() {
             self.session.set_book_text_size(size);
+        }
+        if let Some(on) = v["ask_enabled"].as_bool() {
+            self.ask.enabled = on;
+        }
+        if let Some(model) = v["ask_model"].as_str().filter(|m| !m.trim().is_empty()) {
+            self.ask.model = model.to_string();
+        }
+        if let Some(on) = v["spelling"].as_bool() {
+            crate::spell::set_enabled(on);
         }
         if let Some(on) = v["book_spreads"].as_bool() {
             self.book_spreads = on;

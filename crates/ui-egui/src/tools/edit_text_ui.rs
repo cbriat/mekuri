@@ -1156,6 +1156,7 @@ pub(crate) fn overlay(ctx: &egui::Context, keys: PageKeys, view: &mut DocView, i
                 }
                 look = Some((Arc::clone(&output.galley), output.galley_pos));
                 narrow_double_click(ui, input, &ed.text, &output);
+                let corrected = crate::spell::check(ui, &output, &mut ed.text, None);
                 let r = output.response;
                 if ed.focus {
                     r.request_focus();
@@ -1172,7 +1173,7 @@ pub(crate) fn overlay(ctx: &egui::Context, keys: PageKeys, view: &mut DocView, i
                         ed.selection = None;
                     }
                 }
-                if r.changed() {
+                if r.changed() || corrected {
                     ed.follow_typed_rows(ctx, &before, place);
                     // The next pass measures the updated draft with the Apply/Save rewrite.
                     ctx.request_repaint();

@@ -65,6 +65,8 @@ pub struct Tokens {
     pub field: Color32,
     pub badge_new: Color32,
     pub page_shadow: Color32,
+    /// The wavy underline under a misspelled word.
+    pub misspelled: Color32,
     pub radius: u8,
 }
 
@@ -93,6 +95,7 @@ impl Tokens {
                 field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
                 badge_new: Color32::from_rgb(0x1B, 0x63, 0xE0),
                 page_shadow: Color32::from_black_alpha(34),
+                misspelled: Color32::from_rgb(0xD0, 0x2B, 0x2B),
                 radius: 6,
             },
             ThemeKind::Dark => Self {
@@ -117,6 +120,7 @@ impl Tokens {
                 field: Color32::from_rgb(0x1E, 0x1E, 0x22),
                 badge_new: Color32::from_rgb(0x3D, 0x7D, 0xEE),
                 page_shadow: Color32::from_black_alpha(120),
+                misspelled: Color32::from_rgb(0xF2, 0x6D, 0x6D),
                 radius: 6,
             },
         }

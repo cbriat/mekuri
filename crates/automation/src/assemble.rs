@@ -395,15 +395,54 @@ impl Automation {
     }
 
     pub(crate) fn doc_split(&mut self, a: &Args) -> Result<Value> {
-        let doc = self.doc(a)?;
-        let id = doc.id;
+        let id = self.doc(a)?.id;
+        let files = self.split_into(id, a)?;
+        Ok(json!({ "files": files }))
+    }
+
+    /// Split Several Files: each file of `paths` split the same way into `out_dir`. A file that
+    /// can't be opened or split is reported and the others still are.
+    pub(crate) fn doc_split_files(&mut self, a: &Args) -> Result<Value> {
+        let paths = a.strs("paths")?;
+        if paths.is_empty() {
+            return Err(ToolError::InvalidArgs("paths must list at least one file".into()));
+        }
+        let mut results = Vec::new();
+        for p in paths {
+            let path = self.resolve(p, false)?;
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let opened = read_input(&path)
+                .and_then(|bytes| self.session.open(&name, Some(path.to_string_lossy().into_owned()), Arc::new(bytes), None).map_err(failed));
+            let id = match opened {
+                Ok(id) => id,
+                Err(e) => {
+                    results.push(json!({ "path": path.to_string_lossy(), "error": e.to_string() }));
+                    continue;
+                }
+            };
+            let split = self.split_into(id, a);
+            self.session.close(id);
+            match split {
+                Ok(files) => results.push(json!({ "path": path.to_string_lossy(), "files": files })),
+                Err(ToolError::InvalidArgs(e)) => return Err(ToolError::InvalidArgs(e)),
+                Err(e) => results.push(json!({ "path": path.to_string_lossy(), "error": e.to_string() })),
+            }
+        }
+        Ok(json!({ "results": results }))
+    }
+
+    /// Split document `id` as `a` says and write the parts into `dir`, never over a file that is
+    /// already there.
+    fn split_into(&mut self, id: pdfcraft_engine::DocId, a: &Args) -> Result<Vec<Value>> {
+        let doc = self.session.get(id).ok_or_else(|| failed("the document is not open"))?;
         let stem = Path::new(&doc.name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "part".into());
         let bookmarks = a.opt_bool("bookmarks")?.unwrap_or(false);
+        let blank = a.opt_bool("blank_pages")?.unwrap_or(false);
         let max_mb = a.opt_num("max_mb")?;
-        let chosen = [a.get("every").is_some(), a.get("before").is_some(), bookmarks, max_mb.is_some()].iter().filter(|x| **x).count();
+        let chosen = [a.get("every").is_some(), a.get("before").is_some(), bookmarks, blank, max_mb.is_some()].iter().filter(|x| **x).count();
         if chosen != 1 {
             return Err(ToolError::InvalidArgs(
-                "pass exactly one of every (pages per file), before (page numbers), bookmarks: true, or max_mb".into(),
+                "pass exactly one of every (pages per file), before (page numbers), bookmarks: true, blank_pages: true, or max_mb".into(),
             ));
         }
         let mut titles: Vec<(usize, String)> = Vec::new();
@@ -412,6 +451,20 @@ impl Automation {
                 return Err(ToolError::InvalidArgs("max_mb must be positive".into()));
             }
             self.session.split_by_size(id, (mb * 1_048_576.0) as usize).map_err(failed)?
+        } else if blank {
+            let (starts, blanks) = self.blank_split(id, a)?;
+            let n = self.session.get(id).map_or(0, |d| d.info.pages.len());
+            let mut parts = Vec::new();
+            for range in pdfcraft_organize::split_ranges(n, &pdfcraft_organize::SplitBy::Before(starts)) {
+                let pages: Vec<usize> = range.filter(|p| !blanks.contains(p)).collect();
+                if let (Some(first), Some(last)) = (pages.first(), pages.last()) {
+                    parts.push((first + 1, last + 1, self.session.extract(id, &pages).map_err(failed)?));
+                }
+            }
+            if parts.is_empty() {
+                return Err(failed("every page is blank"));
+            }
+            parts
         } else {
             let by = match (a.opt_int("every")?, a.opt_ints("before")?) {
                 (Some(n), None) if n > 0 => pdfcraft_organize::SplitBy::PageCount(n as usize),
@@ -427,6 +480,7 @@ impl Automation {
             };
             self.session.split(id, &by).map_err(failed)?
         };
+        // Only once the parts are made: a refused split leaves no folder behind.
         let dir = self.resolve(a.str("out_dir")?, true)?;
         std::fs::create_dir_all(&dir).map_err(|e| failed(format!("{}: {e}", dir.display())))?;
         let mut files = Vec::new();
@@ -442,10 +496,11 @@ impl Automation {
                 base.truncate(end);
             }
             let file = format!("{base}.pdf");
-            // Equal titles (or titles that sanitize alike) get -2, -3, ... so no part overwrites another; compared case-insensitively.
+            // Equal titles (or titles that sanitize alike) get -2, -3, ... so no part overwrites another, compared
+            // case-insensitively, and neither does a part overwrite a file already in the folder.
             let mut unique = file;
             let mut n = 1;
-            while !used.insert(unique.to_lowercase()) {
+            while !used.insert(unique.to_lowercase()) || child(&dir, &unique).exists() {
                 n += 1;
                 unique = format!("{base}-{n}.pdf");
             }
@@ -453,6 +508,6 @@ impl Automation {
             write_atomic(&path, bytes)?;
             files.push(json!({ "path": path.to_string_lossy(), "first_page": first, "last_page": last }));
         }
-        Ok(json!({ "files": files }))
+        Ok(files)
     }
 }

@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 craft-docpath = { workspace = true }
+craft-proof = { workspace = true }
 craft-image-codecs = { workspace = true }
 pdfcraft-measure = { workspace = true }
 image = { version = "0.25", default-features = false }
@@ -47,12 +48,17 @@ url = "2.5"
 idna = "1.1"
 icu_properties = "2.3"
 unicode-segmentation = "1.13"
+# Ask about this document: the Messages API request and its answer (src/ask.rs).
+serde_json = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Already in the graph through lopdf; used only for the local UTC offset ("today"). The workspace
 # entry is std-only; this target adds `clock` for `chrono::Local::now`.
 chrono = { workspace = true, features = ["clock"] }
 getrandom = "0.4"
+# Already in the graph (craft-update), with its features: Ask about this document calls the
+# Messages API over HTTPS (src/ask.rs). Not on the web, where nothing is sent.
+ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already in the graph (platform, automation): the rename an automation root confines is made

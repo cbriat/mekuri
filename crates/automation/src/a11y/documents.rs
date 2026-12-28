@@ -173,10 +173,26 @@ impl Automation {
         Ok((old, new))
     }
 
+    /// The page ranges to compare: `other_pages` of the older document and `pages` of `doc`
+    /// (1-based lists; omitted: every page), 0-based.
+    fn compare_ranges(&self, a: &Args, old: pdfcraft_engine::DocId, new: pdfcraft_engine::DocId) -> Result<(Vec<usize>, Vec<usize>)> {
+        let count = |id| self.session.get(id).map_or(0, |d| d.info.pages.len());
+        let list = |key: &str, n: usize| -> Result<Vec<usize>> {
+            let Some(p) = a.opt_ints(key)? else { return Ok(Vec::new()) };
+            let pages = super::super::json::one_based(&p)?;
+            if let Some(bad) = pages.iter().find(|p| **p >= n) {
+                return Err(ToolError::InvalidArgs(format!("{key}: page {} does not exist", bad + 1)));
+            }
+            Ok(pages)
+        };
+        Ok((list("other_pages", count(old))?, list("pages", count(new))?))
+    }
+
     pub(crate) fn doc_compare(&self, a: &Args) -> Result<Value> {
         use pdfcraft_engine::compare::Kind;
         let (old, new) = self.compare_ids(a)?;
-        let c = self.session.compare(old, new).map_err(failed)?;
+        let (old_pages, new_pages) = self.compare_ranges(a, old, new)?;
+        let c = self.session.compare_ranges(old, new, &old_pages, &new_pages).map_err(failed)?;
         let limit = a.opt_int("limit")?.unwrap_or(500).max(1) as usize;
         let r2 = |r: &[f64; 4]| r.map(|v| (v * 100.0).round() / 100.0);
         let side =
@@ -188,7 +204,17 @@ impl Automation {
             .map(|ch| json!({ "kind": ch.kind.label().to_lowercase(), "old": side(&ch.old), "new": side(&ch.new) }))
             .collect();
         let visual: Vec<Value> = if a.opt_bool("visual")?.unwrap_or(false) {
-            self.session.compare_visual(old, new, 72.0).map_err(failed)?.iter().map(|(p, r)| json!({ "page": p + 1, "rect": r2(r) })).collect()
+            let regions = if old_pages.is_empty() && new_pages.is_empty() {
+                self.session.compare_visual(old, new, 72.0)
+            } else {
+                // The chosen pages in order, the first of one range with the first of the other.
+                let n_old = self.session.get(old).map_or(0, |d| d.info.pages.len());
+                let n_new = self.session.get(new).map_or(0, |d| d.info.pages.len());
+                let olds: Vec<usize> = if old_pages.is_empty() { (0..n_old).collect() } else { old_pages.clone() };
+                let news: Vec<usize> = if new_pages.is_empty() { (0..n_new).collect() } else { new_pages.clone() };
+                self.session.compare_visual_pairs(old, new, &olds.into_iter().zip(news).collect::<Vec<_>>(), 72.0)
+            };
+            regions.map_err(failed)?.iter().map(|(p, r)| json!({ "page": p + 1, "rect": r2(r) })).collect()
         } else {
             Vec::new()
         };
@@ -206,7 +232,8 @@ impl Automation {
 
     pub(crate) fn doc_compare_report(&self, a: &Args) -> Result<Value> {
         let (old, new) = self.compare_ids(a)?;
-        let bytes = self.session.compare_report(old, new).map_err(failed)?;
+        let (old_pages, new_pages) = self.compare_ranges(a, old, new)?;
+        let bytes = self.session.compare_report_ranges(old, new, &old_pages, &new_pages).map_err(failed)?;
         let path = self.resolve(a.str("path")?, true)?;
         write_atomic(&path, &bytes)?;
         Ok(json!({ "path": path.to_string_lossy(), "bytes": bytes.len() }))
@@ -214,7 +241,8 @@ impl Automation {
 
     pub(crate) fn doc_compare_mark(&mut self, a: &Args) -> Result<Value> {
         let (old, new) = self.compare_ids(a)?;
-        let (n, out) = self.session.with_own_js_output(new, |s| s.mark_differences(old, new)).map_err(failed)?;
+        let (old_pages, new_pages) = self.compare_ranges(a, old, new)?;
+        let (n, out) = self.session.with_own_js_output(new, |s| s.mark_differences_ranges(old, new, &old_pages, &new_pages)).map_err(failed)?;
         Ok(with_warnings(json!({ "comments": n }), out.errors))
     }
 }

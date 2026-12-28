@@ -60,6 +60,10 @@ impl PdfCraftApp {
                 self.library.hits = None;
             }
             ("library_index", _) => self.library.dir = Some(std::path::PathBuf::from(value)),
+            ("spelling", _) => {
+                let on: bool = value.parse().map_err(|_| "spelling must be true or false")?;
+                crate::spell::set_enabled(on);
+            }
             ("book_spreads", _) => {
                 let on: bool = value.parse().map_err(|_| "book_spreads must be true or false")?;
                 self.set_book_spreads(on);
@@ -98,6 +102,7 @@ impl PdfCraftApp {
                     "tags" => Some(RightPanel::Tags),
                     "search" => Some(RightPanel::Search),
                     "compare" => Some(RightPanel::Compare),
+                    "ask" => Some(RightPanel::Ask),
                     "none" => None,
                     other => return Err(format!("unknown panel {other}")),
                 }

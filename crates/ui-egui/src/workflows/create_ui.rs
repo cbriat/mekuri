@@ -147,6 +147,45 @@ impl PdfCraftApp {
         }
     }
 
+    /// Pages ▸ Insert from clipboard: the image (one page, its size) or the text on the
+    /// clipboard, as pages after the selection or the current page.
+    pub(crate) fn insert_from_clipboard(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let clip = self.clipboard_override.clone().or_else(read_clipboard);
+        #[cfg(target_arch = "wasm32")]
+        let clip: Option<Clip> = self.clipboard_override.clone();
+        let Some(clip) = clip else {
+            self.notify_tr("The clipboard has no image or text");
+            return;
+        };
+        let created = match clip {
+            Clip::Image { width, height, rgba } => png_from_rgba(width, height, &rgba)
+                .and_then(|png| self.session.create_from_images(&[("Clipboard.png".into(), png)]).map_err(|e| e.to_string())),
+            Clip::Text(t) => self.session.create_from_text("Clipboard", &t).map_err(|e| e.to_string()),
+        };
+        let bytes = match created {
+            Ok(b) => b,
+            Err(e) => {
+                self.notify_fmt("Couldn't insert the clipboard: {e}", &[("e", &e)]);
+                return;
+            }
+        };
+        let Some(i) = self.active else { return };
+        let at = self.views[i].target_pages().into_iter().max().map_or(0, |p| p + 1);
+        let edit = pdfcraft_engine::Edit::InsertPagesFrom {
+            name: "Clipboard.pdf".into(),
+            bytes,
+            pages: None,
+            at,
+            field_conflicts: pdfcraft_engine::FieldConflicts::Rename,
+        };
+        let before = self.session.get(self.views[i].id).map_or(0, |d| d.info.pages.len());
+        if self.apply_edit(edit) {
+            let after = self.session.get(self.views[i].id).map_or(before, |d| d.info.pages.len());
+            self.views[i].select_pages(&(at..at + after.saturating_sub(before)).collect::<Vec<_>>());
+        }
+    }
+
     /// Create a new document from clipboard contents.
     pub fn create_from_clip(&mut self, clip: Clip) -> Result<(), String> {
         let created = match clip {

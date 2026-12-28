@@ -77,6 +77,7 @@ const PANELS: &[(RightPanel, &str, &str)] = &[
     (RightPanel::Tags, "tags", "Tags"),
     (RightPanel::Search, "search", "Search"),
     (RightPanel::Compare, "compare", "Compare"),
+    (RightPanel::Ask, "ask", "Ask about this document"),
 ];
 
 /// The English titles of the menus and submenus, for the bar's mnemonics in languages whose
@@ -161,6 +162,7 @@ const EDIT: &[&str] = &[
     "edit.attach",
     "form.clear",
     SEP,
+    "edit.spelling",
     "app.preferences",
 ];
 const ZOOM: &[&str] = &[ACTUAL_SIZE, PAGE_LEVEL, FIT_WIDTH, FIT_HEIGHT, "view.fit_visible", SEP, ZOOM_IN, ZOOM_OUT, SEP, "view.marquee_zoom"];
@@ -175,22 +177,34 @@ const DISPLAY: &[&str] = &[
     SEP,
     "view.fit_width_scrolling",
     "view.fit_one_page",
+    SEP,
+    "view.rulers",
+    "view.clear_guides",
+    "view.loupe",
 ];
 const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.dark"];
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
-const MODES: &[&str] = &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
+const MODES: &[&str] =
+    &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
 const BOOK_TEXT: &[&str] = &["view.book_text_larger", "view.book_text_smaller", "view.book_text_default", SEP, "view.book_spreads"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
     "page.insert_blank",
     "page.insert",
+    "page.insert_clipboard",
     "page.replace",
     "page.extract",
     "page.split",
+    "page.split_files",
     "page.duplicate",
     "page.delete",
+    SEP,
+    "page.interleave",
+    "page.delete_blank",
+    "page.find_duplicates",
+    "page.impose",
     SEP,
     "page.rotate",
     "page.rotate_ccw",
@@ -198,6 +212,8 @@ const PAGES: &[&str] = &[
     "page.reverse",
     SEP,
     "page.crop",
+    "page.trim_margins",
+    "page.resize",
     "page.boxes",
     "page.number",
     "page.properties",
@@ -519,6 +535,7 @@ impl PdfCraftApp {
                 SELECT_ALL | DELETE => has_doc,
                 ACTUAL_SIZE | PAGE_LEVEL | FIT_WIDTH | FIT_HEIGHT | ZOOM_IN | ZOOM_OUT | ROTATE_CW | ROTATE_CCW => has_doc,
                 PANEL => panel(command).is_some(),
+                "view.stop_reading" => self.reading_aloud(),
                 id => enabled_id(id),
             };
         let checked = match command.id.as_str() {
@@ -528,6 +545,9 @@ impl PdfCraftApp {
             "view.page_gaps" => Some(view.is_some_and(|v| v.show_page_gaps)),
             "view.layout.cover" => Some(view.is_some_and(|v| v.cover)),
             "view.book_spreads" => Some(self.book_spreads),
+            "view.rulers" => Some(self.rulers),
+            "edit.spelling" => Some(crate::spell::enabled()),
+            "view.loupe" => Some(self.loupe),
             "view.full_screen" => Some(self.full_screen),
             "view.presenter" => Some(self.presenter.is_some()),
             "view.read_mode" => Some(self.mode == crate::Mode::Read),

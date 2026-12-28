@@ -17,6 +17,7 @@ pub(crate) mod highlights_ui;
 pub(crate) mod history_ui;
 pub(crate) mod library_ui;
 pub(super) mod marks_ui;
+pub(crate) mod page_tools_ui;
 pub(super) mod pageboxes;
 pub(super) mod palette;
 pub(super) mod preferences;
@@ -124,6 +125,9 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
     if app.dialog != Some(Dialog::FieldTable) {
         app.field_table_draft = None;
     }
+    if !matches!(app.dialog, Some(Dialog::PageTool(_) | Dialog::Split)) {
+        app.page_tools.close();
+    }
     if !matches!(app.dialog, Some(Dialog::Properties(_))) {
         app.discard_properties();
     }
@@ -191,6 +195,10 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
         }
         Dialog::Library => {
             req.close = library_ui::body(ui, app);
+            return false;
+        }
+        Dialog::PageTool(tool) => {
+            req.close = page_tools_ui::body(ui, app, tool);
             return false;
         }
         Dialog::CreateImages => {
@@ -1054,17 +1062,26 @@ fn dialog_split(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending) -> 
     ui.add_enabled_ui(!selected.is_empty(), |ui| {
         widgets::radio_value(ui, &mut draft.mode, M::Selection, tl!("Before each selected page (select pages in Organize)"))
     });
+    widgets::radio_value(ui, &mut draft.mode, M::Blank, tl!("At blank pages (the blank pages are left out)"));
     let plan = match draft.mode {
         M::Pages => crate::SplitPlan::By(pdfcraft_engine::SplitBy::PageCount(draft.every)),
         M::Selection => crate::SplitPlan::By(pdfcraft_engine::SplitBy::Before(selected)),
         M::Size => crate::SplitPlan::Size((draft.size_mb * 1_048_576.0) as usize),
         M::Bookmarks => crate::SplitPlan::Bookmarks,
+        M::Blank => {
+            ui.add_space(6.0);
+            match page_tools_ui::blank_parts(ui, app, id) {
+                Some(parts) => crate::SplitPlan::Parts(parts),
+                None => return true,
+            }
+        }
     };
     let files = match &plan {
         crate::SplitPlan::By(by) => Some(pdfcraft_engine::split_ranges(n, by).len()),
         crate::SplitPlan::Bookmarks => {
             Some(pdfcraft_engine::split_ranges(n, &pdfcraft_engine::SplitBy::Before(marks.iter().map(|m| m.0).collect())).len())
         }
+        crate::SplitPlan::Parts(parts) => Some(parts.len()),
         crate::SplitPlan::Size(_) => None,
     };
     ui.add_space(8.0);

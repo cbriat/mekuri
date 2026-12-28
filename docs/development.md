@@ -242,6 +242,28 @@ the timer runs and writes `<pdf>.rehearsal.json` (pages from 1) when it stops or
 console shows each slide's time against it, and ahead or behind. To look at a layout: `cargo run --release -p pdfcraft-ebook --example epub_pages --
 book.epub out-dir 11 1 2 3` writes the PDF and those pages as PNG.
 
+## Page tools
+
+`pdfcraft_engine::page_scan` draws each page once at half a pixel per point and takes from that one
+raster where the content is (Remove white margins), how much ink there is (blank pages, split at blank
+pages) and a 48 × 64 grid of greys (duplicate pages). The interface scans on a thread and keeps the
+result for the document's current edit generation. Resize Pages and Merge Front and Back Scans are
+`pdfcraft_organize::resize`: resizing wraps the page content in one `cm` and moves annotations and
+every explicit destination to the page with it.
+
+## Spelling, read aloud and Ask
+
+- Spelling is `craft-proof` (`pdfcraft_engine::spelling`, `ui-egui/src/spell.rs`). Without
+  `CRAFT_I18N_DIR` English uses the built-in public-domain Moby list; with it, SCOWL. Words added from
+  the right-click menu go to `dictionary.txt` beside the app's data.
+- Read aloud pipes each page's text to `say` (macOS), `spd-say` or `espeak-ng` (Linux), or Windows'
+  speech synthesizer through PowerShell. Tests set `speech_override`.
+- Ask about this document (`pdfcraft_engine::ask`, `ui-egui/src/workflows/ask_ui.rs`) calls the
+  Messages API (`2026-10-21`, `claude-opus-5-5`, effort `medium`, server-side fallback on) with the pages
+  as one custom-content document with citations, cached for follow-up questions. The credential is a key
+  typed into the panel (memory only), `ANTHROPIC_API_KEY`, or `ant auth print-credentials
+  --access-token`. Tests point `ask_endpoint` at a local server.
+
 ## DjVu documents
 
 DjVu files (`.djvu`, `.djv`) open for reading as they are, never converted: `crates/render/src/djvu.rs` reads them with djvu-rs (safe Rust, written from the public DjVu v3 specification). `inspect` gives their pages (a page's size in points is its scan's size at its resolution), bookmarks and title; the render workers draw pages and tiles at any scale and read the text layer, and the pages' links (map areas with an address) are followed like a PDF's, so zoom, thumbnails, search, text selection and the presenter screen work as for a PDF. It prints as pictures of its pages (300 dpi, or the Print as image resolution). The document has no editing structure, so it is read-only, has nothing to save (Save As says so) and closes without a question. With one in front, the tools that would change it are off: the All tools entries but Create a PDF and Combine files, the Edit and E-Sign tabs, the toolbar's comment, Fill & Sign and Edit text buttons; a tool in hand is put down for Select. An indirect DjVu (an index file and a file per page) is bundled with its pages from beside the index as it opens. Not yet: exporting, and the other tools that rebuild a PDF (they refuse a DjVu document or find no PDF in it).

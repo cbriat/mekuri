@@ -162,6 +162,58 @@ impl Automation {
             "doc_combine" => self.doc_combine(&a)?,
             "doc_create_multiple" => self.doc_create_multiple(&a)?,
             "doc_split" => self.doc_split(&a)?,
+            "doc_split_files" => self.doc_split_files(&a)?,
+            "page_trim_margins" => self.page_trim_margins(&a)?,
+            "text_check_spelling" => {
+                let text = a.str("text")?;
+                let lang = a.opt_str("language")?;
+                if !pdfcraft_engine::spelling::can_check(lang) {
+                    return Err(failed(format!("no dictionary for {} is installed", lang.unwrap_or("that language"))));
+                }
+                let words: Vec<Value> = pdfcraft_engine::spelling::misspellings(text, lang)
+                    .into_iter()
+                    .map(|m| {
+                        let fixes = pdfcraft_engine::spelling::suggestions(&m.word, lang, 5);
+                        json!({ "word": m.word, "start": m.range.start, "end": m.range.end, "suggestions": fixes })
+                    })
+                    .collect();
+                json!({ "misspelled": words })
+            }
+            "doc_ask" => {
+                use pdfcraft_engine::ask;
+                let doc = self.doc(&a)?;
+                doc.check_copying().map_err(failed)?;
+                let question = a.str("question")?.to_string();
+                let model = a.opt_str("model")?.unwrap_or(ask::DEFAULT_MODEL).to_string();
+                let body = ask::request_body(&model, &doc.name, &ask::page_texts(doc), &[], &question).map_err(failed)?;
+                let credential =
+                    ask::find_credential(None).ok_or_else(|| failed("no API key: set ANTHROPIC_API_KEY or sign in with ant auth login"))?;
+                let answer = ask::ask(ask::DEFAULT_ENDPOINT, &credential, &body).map_err(failed)?;
+                let cited: Vec<Value> =
+                    answer.parts.iter().flat_map(|p| p.citations.iter()).map(|c| json!({ "page": c.page + 1, "quote": c.quote })).collect();
+                json!({
+                    "answer": answer.text(),
+                    "citations": cited,
+                    "stopped": answer.stopped,
+                    "input_tokens": answer.input_tokens,
+                    "output_tokens": answer.output_tokens,
+                })
+            }
+            "comment_review_notes" => {
+                let id = self.doc(&a)?.id;
+                let notes = self.session.review_notes(id).map_err(failed)?;
+                let mut out = json!({ "notes": notes });
+                if let Some(path) = a.opt_str("out")? {
+                    let path = self.resolve(path, true)?;
+                    super::paths::write_atomic(&path, notes.as_bytes())?;
+                    out["path"] = json!(path.to_string_lossy());
+                }
+                out
+            }
+            "page_resize" => self.page_resize(&a)?,
+            "page_interleave" => self.page_interleave(&a)?,
+            "page_find_blank" => self.page_find_blank(&a)?,
+            "page_find_duplicates" => self.page_find_duplicates(&a)?,
             "edit_undo" => {
                 let id = self.doc(&a)?.id;
                 let label = self.session.undo(id).map_err(failed)?.to_string();

@@ -182,6 +182,17 @@ impl Drop for WakeOnExit {
 
 impl PdfCraftApp {
     /// Open the Print dialog, preselecting the default printer and reading papers in the background.
+    /// Pages ▸ Several pages per sheet or booklet: Print, set to save a PDF with several pages on
+    /// each sheet; Booklet is one choice away in the same dialog.
+    pub fn impose(&mut self) {
+        self.open_print();
+        if self.dialog == Some(crate::Dialog::Print) {
+            self.print_draft.printer = None;
+            self.print_draft.printer_picked = true;
+            self.print_draft.set_handling(Handling::Multiple);
+        }
+    }
+
     pub fn open_print(&mut self) {
         let Some((i, _)) = self.active_ids() else { return };
         let (printers, printers_loading) = match self.printer_source.clone() {

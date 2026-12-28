@@ -234,6 +234,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     // View menu (where it would show twice). The palette and ⌘3 still run it.
     c("view.fit_visible", "Fit visible", None, Some(Shortcut::cmd("3")), Document, "scan"),
     c("view.marquee_zoom", "Marquee zoom", VIEW, None, Document, "zoom-in"),
+    c("view.rulers", "Rulers and guides", VIEW, None, Document, "ruler"),
+    c("view.clear_guides", "Clear guides", VIEW, None, Document, "eraser"),
+    c("view.loupe", "Loupe", VIEW, None, Document, "zoom-in"),
+    c("view.read_aloud", "Read aloud from this page", VIEW, None, Document, "mic"),
+    c("view.stop_reading", "Stop reading aloud", VIEW, None, Nothing, "x"),
     // Acrobat's column select: drag a rectangle and select only the text inside it. Alt/Option-
     // drag with the Select tool does the same; this is the way in where the desktop takes
     // Alt-drag for moving windows (several Linux window managers).
@@ -254,6 +259,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("view.book_spreads", "Show books as two-page spreads", VIEW, None, Nothing, "columns-2"),
     // Highlights and notes in a document read as it is, kept beside its file.
     c("read.highlight", "Highlight selection", EDIT, None, ReadsOnly, "highlighter"),
+    c("edit.spelling", "Check spelling as you type", EDIT, None, Nothing, "text-select"),
     c("read.highlights", "Highlights…", EDIT, None, ReadsOnly, "list"),
     c("view.read_mode", "Read mode", VIEW, Some(Shortcut { command: true, shift: false, mac_ctrl: true, key: "H" }), Document, "book-open"),
     // Split view (Acrobat's Window ▸ Split): the current document in two panes, or back to one;
@@ -329,6 +335,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("comment.export", "Export all comments to data file…", None, None, HasComments, "file-output"),
     c("comment.hide_all", "Hide all comments", None, None, Document, "eye-off"),
     c("comment.summarize", "Summarize comments", None, None, HasComments, "file-text"),
+    c("comment.review_notes", "Export review notes…", None, None, HasComments, "file-down"),
     c("form.import_data", "Import form data…", None, None, HasFields, "file-input"),
     c("form.export_data", "Export form data…", None, None, HasFields, "file-output"),
     c("standards.pdfa", "PDF/A…", None, None, Document, "file-check"),
@@ -441,9 +448,17 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("page.crop", "Crop pages", PAGES, None, Assembly, "crop"),
     c("page.boxes", "Set page boxes…", PAGES, None, Assembly, "square-dashed-mouse-pointer"),
     c("page.insert", "Insert pages from file…", PAGES, None, Assembly, "file-input"),
+    c("page.insert_clipboard", "Insert pages from clipboard", PAGES, None, Assembly, "clipboard-paste"),
     c("page.replace", "Replace pages…", PAGES, None, Assembly, "replace"),
     c("page.extract", "Extract pages…", PAGES, None, PageExtraction, "file-output"),
     c("page.split", "Split document…", PAGES, None, PageExtraction, "scissors"),
+    c("page.split_files", "Split several files…", PAGES, None, Nothing, "files"),
+    c("page.trim_margins", "Remove white margins…", PAGES, None, Assembly, "minimize-2"),
+    c("page.resize", "Resize pages…", PAGES, None, Assembly, "maximize-2"),
+    c("page.interleave", "Merge front and back scans…", PAGES, None, Assembly, "rows-3"),
+    c("page.delete_blank", "Delete blank pages…", PAGES, None, Assembly, "file-x"),
+    c("page.find_duplicates", "Find duplicate pages…", PAGES, None, Document, "copy"),
+    c("page.impose", "Several pages per sheet or booklet…", PAGES, None, Printing, "grid-3x3"),
     c("page.number", "Number pages…", PAGES, None, Assembly, "hash"),
     c("prepress.marks", "Add printer marks…", None, None, Modification, "ruler"),
     c("prepress.marks.remove", "Remove printer marks", None, None, Marks(crate::MarkKind::PrinterMarks), "ruler"),

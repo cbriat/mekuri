@@ -381,12 +381,49 @@ pub fn tools() -> Vec<ToolDef> {
                 }),
                 &["paths"],
             )),
-        t("doc_split", "Split a document", "Split into several files written to out_dir: every N pages, before given pages, at top-level bookmarks (bookmarks: true; files named after them, repeated titles get -2, -3), or by file size (max_mb). Files are <name>-partK.pdf.")
+        t("doc_split", "Split a document", "Split into several files written to out_dir: every N pages, before given pages, at top-level bookmarks (bookmarks: true; files named after them, repeated titles get -2, -3), at blank pages (blank_pages: true; the blank pages are left out, a run of them is one break; tolerance as in page_find_blank), or by file size (max_mb). Files are <name>-partK.pdf; a file already in out_dir is never replaced: the part gets -2, -3 instead.")
             .cmd("page.split")
             .with(schema(
-                json!({ "doc": doc(), "every": { "type": "integer", "minimum": 1 }, "before": pages("that start a new part"), "bookmarks": { "type": "boolean" }, "max_mb": { "type": "number", "exclusiveMinimum": 0 }, "out_dir": { "type": "string" } }),
+                json!({ "doc": doc(), "every": { "type": "integer", "minimum": 1 }, "before": pages("that start a new part"), "bookmarks": { "type": "boolean" }, "blank_pages": { "type": "boolean" }, "tolerance": { "type": "number", "minimum": 0, "maximum": 5 }, "max_mb": { "type": "number", "exclusiveMinimum": 0 }, "out_dir": { "type": "string" } }),
                 &["doc", "out_dir"],
             )),
+        t("doc_split_files", "Split several files", "Split each of paths the same way into out_dir, as doc_split does (pass exactly one of every, bookmarks, blank_pages or max_mb). Files are named after their source, and a file already in out_dir is never replaced. A file that can't be opened or split is reported in its result and the others are still split.")
+            .cmd("page.split_files")
+            .with(schema(
+                json!({ "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1 }, "every": { "type": "integer", "minimum": 1 }, "bookmarks": { "type": "boolean" }, "blank_pages": { "type": "boolean" }, "tolerance": { "type": "number", "minimum": 0, "maximum": 5 }, "max_mb": { "type": "number", "exclusiveMinimum": 0 }, "out_dir": { "type": "string" } }),
+                &["paths", "out_dir"],
+            )),
+        t("text_check_spelling", "Check spelling", "The misspelled words of text (as typed into a comment, a form field or edited text), each with its byte range and up to five corrections. language is a BCP 47 tag (default English); English is always checked, other languages with a Hunspell dictionary installed on the computer.")
+            .ro()
+            .cmd("edit.spelling")
+            .with(schema(json!({ "text": { "type": "string" }, "language": { "type": "string" } }), &["text"])),
+        t("doc_ask", "Ask about the document", "Ask Claude a question about the document: its text (one block per page) and the question are sent to Anthropic's Messages API, signed with ANTHROPIC_API_KEY or an ant auth login sign-in and billed to that account. Returns the answer, the pages it cites (1-based, each with the quoted text) and the tokens used. Refused when the document's security doesn't allow copying its text, or when it has more text than one request takes.")
+            .ro()
+            .with(schema(json!({ "doc": doc(), "question": { "type": "string", "minLength": 1 }, "model": { "type": "string", "description": "Default claude-opus-5-5." } }), &["doc", "question"])),
+        t("comment_review_notes", "Export review notes", "The comments as Markdown to paste into a review: a section per page, in reading order, each comment with its kind and author, the passage a highlight, underline or strikethrough marks quoted, its note, and the replies under it. Written to out when given; the notes are also returned as text. Refused when the document's security doesn't allow copying its text.")
+            .cmd("comment.review_notes")
+            .with(schema(json!({ "doc": doc(), "out": { "type": "string" } }), &["doc"])),
+        t("page_trim_margins", "Remove white margins", "Crop pages to what they show, keeping margin points (default 6) around it: the crop box is set, so nothing is deleted and Set page boxes can undo it. Pages that show nothing are left as they are and listed in empty_pages. Undoable.")
+            .cmd("page.trim_margins")
+            .with(schema(json!({ "doc": doc(), "pages": pages("to crop (default: all)"), "margin": { "type": "number", "minimum": 0, "maximum": 500 } }), &["doc"])),
+        t("page_resize", "Resize pages", "Give pages a new size: a paper size by name (size: \"A4\", \"US Letter\", \"A3\"…, as Print lists them), width and height in points, or the size of like_page. fit: \"scale\" (default) scales what the page shows to fit, keeping proportions, centred; \"center\" keeps it at its size, centred. match_orientation (default true) turns the size for landscape pages. Comments, links and bookmarks move with the content. Undoable.")
+            .cmd("page.resize")
+            .with(schema(
+                json!({ "doc": doc(), "pages": pages("to resize (default: all)"), "size": { "type": "string" }, "width": { "type": "number", "minimum": 3, "maximum": 14400 }, "height": { "type": "number", "minimum": 3, "maximum": 14400 }, "like_page": { "type": "integer", "minimum": 1 }, "fit": { "type": "string", "enum": ["scale", "center"] }, "match_orientation": { "type": "boolean" } }),
+                &["doc"],
+            )),
+        t("page_interleave", "Merge front and back scans", "Put scanned backs behind their fronts (front 1, back 1, front 2, …): the backs are the pages of backs_path, or the document's own pages from backs_from on (default: the second half). reverse_backs (default true) when the backs were scanned last page first, as a turned-over stack comes out. Extra pages of the longer pass go at the end. Undoable.")
+            .cmd("page.interleave")
+            .with(schema(
+                json!({ "doc": doc(), "backs_path": { "type": "string" }, "backs_from": { "type": "integer", "minimum": 2 }, "reverse_backs": { "type": "boolean" } }),
+                &["doc"],
+            )),
+        t("page_find_blank", "Find blank pages", "List the blank pages: those where at most tolerance percent of the page (default 0.02, enough for a scanner's specks but not a page number) is ink. delete: true deletes them (undoable); a document whose every page is blank is left alone.")
+            .cmd("page.delete_blank")
+            .with(schema(json!({ "doc": doc(), "pages": pages("to look at (default: all)"), "tolerance": { "type": "number", "minimum": 0, "maximum": 5 }, "delete": { "type": "boolean" } }), &["doc"])),
+        t("page_find_duplicates", "Find duplicate pages", "Groups of pages that look the same (drawn small and compared; blank pages are left out), each as 1-based page numbers, the first the one to keep. delete: true deletes the others (undoable).")
+            .cmd("page.find_duplicates")
+            .with(schema(json!({ "doc": doc(), "pages": pages("to compare (default: all)"), "delete": { "type": "boolean" } }), &["doc"])),
         t(
             "bookmark_list",
             "List bookmarks",
@@ -1507,16 +1544,16 @@ pub fn tools() -> Vec<ToolDef> {
                 }),
                 &["paths", "folder"],
             )),
-        t("doc_compare", "Compare files", "Compare the text of two open documents: other is the older version, doc the newer. Returns counts and each change (replaced, inserted, deleted) with the old and new text, pages (1-based) and rectangles (points, origin bottom-left).")
+        t("doc_compare", "Compare files", "Compare the text of two open documents: other is the older version, doc the newer. Returns counts and each change (replaced, inserted, deleted) with the old and new text, pages (1-based) and rectangles (points, origin bottom-left). Compare page ranges: other_pages (of other) and pages (of doc) compare just those pages, as if each were a document of its own, so a chapter can be compared with itself where it moved to; pages alone compares everything and keeps the changes on those pages of doc. visual pairs the chosen pages in order.")
             .ro()
             .cmd("doc.compare")
-            .with(schema(json!({ "doc": doc(), "other": { "type": "integer", "description": "The older document (from doc_open)." }, "limit": { "type": "integer", "minimum": 1, "description": "List at most this many changes (default 500)." }, "visual": { "type": "boolean", "description": "Also compare how pages look (page n with page n): regions that differ visually." } }), &["doc", "other"])),
+            .with(schema(json!({ "doc": doc(), "other": { "type": "integer", "description": "The older document (from doc_open)." }, "limit": { "type": "integer", "minimum": 1, "description": "List at most this many changes (default 500)." }, "visual": { "type": "boolean", "description": "Also compare how pages look (page n with page n): regions that differ visually." }, "pages": pages("of doc to compare (default: all)"), "other_pages": pages("of other to compare (default: all)") }), &["doc", "other"])),
         t("doc_compare_report", "Compare report", "Write the compare summary report (a PDF listing every change) to path.")
             .cmd("doc.compare")
-            .with(schema(json!({ "doc": doc(), "other": { "type": "integer" }, "path": { "type": "string" } }), &["doc", "other", "path"])),
-        t("doc_compare_mark", "Mark differences as comments", "Add the differences from other (older) to doc (newer) as comments in doc: highlights over replaced (blue) and inserted (green) text, notes where text was deleted (red), authored Compare. Undoable.")
+            .with(schema(json!({ "doc": doc(), "other": { "type": "integer" }, "path": { "type": "string" }, "pages": pages("of doc to compare (default: all)"), "other_pages": pages("of other to compare (default: all)") }), &["doc", "other", "path"])),
+        t("doc_compare_mark", "Mark differences as comments", "Add the differences from other (older) to doc (newer) as comments in doc: highlights over replaced (blue) and inserted (green) text, notes where text was deleted (red), authored Compare. pages and other_pages compare page ranges, as in doc_compare. Undoable.")
             .cmd("doc.compare")
-            .with(schema(json!({ "doc": doc(), "other": { "type": "integer" } }), &["doc", "other"])),
+            .with(schema(json!({ "doc": doc(), "other": { "type": "integer" }, "pages": pages("of doc to compare (default: all)"), "other_pages": pages("of other to compare (default: all)") }), &["doc", "other"])),
         t("form_detect_fields", "Detect form fields", "Prepare a form ▸ automatic field detection: find the blanks a printed form asks to be filled (underscore runs, lines, empty boxes, rows of comb boxes, small squares for check boxes; on scanned pages read from the pixels) and name each field from its label. With add (default true) the fields are created as one undoable step; otherwise they are only proposed. Returns page (1-based), kind, name and rect (points, origin bottom-left); a row of comb boxes is one text field with comb set to its number of cells, created with the comb flag and that character limit.")
             .cmd("form.detect")
             .with(schema(json!({ "doc": doc(), "pages": pages("to look at (default: all)"), "add": { "type": "boolean" } }), &["doc"])),

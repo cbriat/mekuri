@@ -28,13 +28,14 @@ pub(super) mod fling;
 pub(super) mod image_pick;
 mod link_preview;
 mod navigation;
-mod organize;
+pub(crate) mod organize;
 pub(super) mod page_cursor;
 mod page_input;
 pub(super) mod page_keys;
 pub(super) mod page_pointer;
 pub(super) mod page_router;
 mod presenter;
+pub(crate) mod rulers;
 pub mod scroll_speed;
 mod selection;
 pub(super) mod signature_drag;
@@ -777,6 +778,9 @@ pub struct DocView {
     pub sign: crate::sign_ui::SignView,
     /// Organize: the pages being dragged to a new place.
     pub org_drag: Option<Vec<usize>>,
+    /// View ▸ Rulers and guides: this view's guides, and the one being dragged.
+    pub guides: Vec<rulers::Guide>,
+    pub guide_drag: Option<usize>,
     /// Pages panel: the pages being dragged to a new place.
     pub panel_drag: Option<Vec<usize>>,
     /// Transient keyboard owner for this document's Pages sidebar.
@@ -1215,6 +1219,8 @@ impl DocView {
             camera_done: None,
             sign: Default::default(),
             org_drag: None,
+            guides: Vec::new(),
+            guide_drag: None,
             panel_drag: None,
             pages_focus_id: None,
             marquee: None,
@@ -3256,6 +3262,12 @@ fn fits_height(r: Rect, view_height: f32, pixels_per_point: f32) -> bool {
 /// scroll area with this frame's zoom, scrolling, tool input, overlays (form fields, comments,
 /// signature badges and sign tabs) and render requests.
 pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
+    pages_area(app, index, ui);
+    rulers::overlay(app, index, ui);
+}
+
+/// The pages of view `index`, and everything on them.
+fn pages_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let can_paste_key = egui::Id::unique("can-paste-image");
     let can_paste_image = if ui.input(|i| i.pointer.secondary_pressed()) {

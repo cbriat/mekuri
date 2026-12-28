@@ -16,6 +16,8 @@ pub struct CompareState {
     pub result: Comparison,
     /// The pages of the new file this comparison covers (0-based; empty: every page).
     pub pages: Vec<usize>,
+    /// The pages of the old file compared with them (0-based; empty: the whole old file).
+    pub old_pages: Vec<usize>,
     /// Regions that look different (page, user-space box), page n against page n.
     pub visual: Vec<(usize, [f64; 4])>,
     pub selected: Option<usize>,
@@ -79,13 +81,25 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         let field = ui.add(egui::TextEdit::singleline(&mut app.compare_pages).desired_width(320.0).hint_text(format!("1-{page_count}")));
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, ui.is_enabled(), tl!("Pages")));
         ui.end_row();
+        ui.label(tl!("Old file pages:"));
+        let field = ui.add(egui::TextEdit::singleline(&mut app.compare_old_pages).desired_width(320.0).hint_text(tl!("All")));
+        field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, ui.is_enabled(), tl!("Old file pages")));
+        ui.end_row();
     });
-    let pages_error = crate::page_selection_ui::parse(&app.compare_pages, page_count).err();
+    let old_count = app.compare_old.and_then(|o| app.session.get(o)).map_or(0, |d| d.info.pages.len());
+    let pages_error = crate::page_selection_ui::parse(&app.compare_pages, page_count)
+        .err()
+        .or_else(|| crate::page_selection_ui::parse(&app.compare_old_pages, old_count).err());
     if let Some(e) = &pages_error {
         ui.label(e.said(&|s| crate::i18n::t(s).to_string()));
     }
     ui.add_space(4.0);
     ui.label(egui::RichText::new(tl!("Text is compared word by word; the differences are shown on the new file.")).small().color(t.text_muted));
+    ui.label(
+        egui::RichText::new(tl!("With old file pages, just those pages are compared with the new file's pages, as for a chapter that moved."))
+            .small()
+            .color(t.text_muted),
+    );
     ui.add_space(10.0);
     let (mut go, mut cancel) = (false, false);
     ui.horizontal(|ui| {
@@ -208,9 +222,21 @@ impl PdfCraftApp {
             Ok(pages) => pages,
             Err(e) => return self.notify_error(e.said(&|s| crate::i18n::t(s).to_string())),
         };
-        match self.session.compare_pages(old, new, &pages) {
+        let old_count = self.session.get(old).map_or(0, |d| d.info.pages.len());
+        let old_pages = match crate::page_selection_ui::parse(&self.compare_old_pages, old_count) {
+            Ok(pages) => pages,
+            Err(e) => return self.notify_error(e.said(&|s| crate::i18n::t(s).to_string())),
+        };
+        match self.session.compare_ranges(old, new, &old_pages, &pages) {
             Ok(result) => {
-                let mut visual = self.session.compare_visual(old, new, 72.0).unwrap_or_default();
+                let mut visual = if old_pages.is_empty() {
+                    self.session.compare_visual(old, new, 72.0).unwrap_or_default()
+                } else {
+                    // The chosen pages in order: the first old page with the first new one.
+                    let news: Vec<usize> = if pages.is_empty() { (0..count).collect() } else { pages.clone() };
+                    let pairs: Vec<(usize, usize)> = old_pages.iter().copied().zip(news).collect();
+                    self.session.compare_visual_pairs(old, new, &pairs, 72.0).unwrap_or_default()
+                };
                 if !pages.is_empty() {
                     visual.retain(|(page, _)| pages.contains(page));
                 }
@@ -222,6 +248,7 @@ impl PdfCraftApp {
                     new,
                     result,
                     pages,
+                    old_pages,
                     visual,
                     selected: None,
                     side_by_side,
@@ -246,7 +273,7 @@ impl PdfCraftApp {
 
     pub(crate) fn compare_action(&mut self, index: usize, a: PanelAction) {
         let Some(s) = self.compare.as_mut() else { return };
-        let (old, new, pages) = (s.old, s.new, s.pages.clone());
+        let (old, new, pages, old_pages) = (s.old, s.new, s.pages.clone(), s.old_pages.clone());
         match a {
             PanelAction::Select(i) => {
                 s.selected = Some(i);
@@ -273,7 +300,7 @@ impl PdfCraftApp {
                 s.show_visual = visual;
                 self.shade_compare(index);
             }
-            PanelAction::Mark => match self.session.mark_differences_of(old, new, &pages) {
+            PanelAction::Mark => match self.session.mark_differences_ranges(old, new, &old_pages, &pages) {
                 Ok(n) => {
                     if let Some(info) = self.session.get(new).map(|d| d.info.clone()) {
                         self.views[index].document_changed(&info);
@@ -286,7 +313,7 @@ impl PdfCraftApp {
                 }
                 Err(e) => self.notify_error(e),
             },
-            PanelAction::Report => match self.session.compare_report_of(old, new, &pages) {
+            PanelAction::Report => match self.session.compare_report_ranges(old, new, &old_pages, &pages) {
                 Ok(bytes) => {
                     if let Err(e) = self.open_bytes("Compare Report.pdf", None, bytes.to_vec()) {
                         self.notify_error(e);

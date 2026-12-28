@@ -1342,6 +1342,14 @@ pub(crate) fn overlay(
                         te = te.layouter(&mut layouter);
                     }
                     let (r, laid_out) = show_field_editor(ui, te, rect, turned);
+                    // Plain text is spelled out; numbers, dates and passwords aren't words.
+                    if !turned
+                        && !password
+                        && matches!(f.actions.format, pdfcraft_engine::form_scripts::Format::None)
+                        && let Some((galley, pos)) = &laid_out
+                    {
+                        crate::spell::check_laid_out(ui, &r, galley, *pos, &mut fx.text, None);
+                    }
                     // The form field's own logical name; not a visual/preordered label.
                     let r = r.accessible_name(f.name.clone());
                     let caret_placed = settle_text_editor(ui, fx, &r, primary_down, laid_out.clone(), text_box.zip(before), frame);

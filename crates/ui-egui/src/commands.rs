@@ -352,6 +352,22 @@ impl PdfCraftApp {
             "view.book_text_smaller" => self.set_book_text_size(self.session.book_text_size() - 1.0),
             "view.book_text_default" => self.set_book_text_size(pdfcraft_engine::DEFAULT_BOOK_TEXT_SIZE),
             "view.book_spreads" => self.set_book_spreads(!self.book_spreads),
+            "view.rulers" => self.rulers = !self.rulers,
+            "edit.spelling" => crate::spell::set_enabled(!crate::spell::enabled()),
+            "view.read_aloud" => self.read_aloud(),
+            "view.stop_reading" => self.stop_reading(),
+            "view.loupe" => {
+                self.loupe = !self.loupe;
+                if !self.loupe {
+                    self.loupe_cache = None;
+                }
+            }
+            "view.clear_guides" => {
+                if let Some(v) = active.and_then(|i| self.views.get_mut(i)) {
+                    v.guides.clear();
+                    v.guide_drag = None;
+                }
+            }
             // The presenter screen shows the slides full screen already.
             "view.full_screen" if self.presenter.is_some() => {}
             "view.full_screen" => {
@@ -448,6 +464,7 @@ impl PdfCraftApp {
                 }
             }
             "page.insert" => self.insert_from_file_dialog(),
+            "page.insert_clipboard" => self.insert_from_clipboard(),
             "page.replace" => self.replace_pages_dialog(),
             "page.copy" => self.copy_pages(false),
             "page.cut" => self.copy_pages(true),
@@ -482,6 +499,13 @@ impl PdfCraftApp {
                 self.dialog = Some(Dialog::RotatePages);
             }
             "page.split" => self.dialog = Some(Dialog::Split),
+            "page.split_files" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::SplitFiles)),
+            "page.trim_margins" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::TrimMargins)),
+            "page.resize" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::Resize)),
+            "page.interleave" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::Interleave)),
+            "page.delete_blank" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::DeleteBlank)),
+            "page.find_duplicates" => self.dialog = Some(Dialog::PageTool(crate::dialogs::page_tools_ui::PageTool::Duplicates)),
+            "page.impose" => self.impose(),
             _ => return None,
         }
         Some(true)
@@ -615,6 +639,7 @@ impl PdfCraftApp {
             }
             "comment.export" => self.export_data_dialog(true, false),
             "comment.summarize" => self.dialog = Some(Dialog::SummarizeComments),
+            "comment.review_notes" => self.export_review_notes(),
             "edit.column_select" => self.quick_tool = crate::QuickTool::ColumnSelect,
             "edit.snapshot" => {
                 self.quick_tool = crate::QuickTool::Snapshot;

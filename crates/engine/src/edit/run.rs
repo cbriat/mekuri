@@ -19,6 +19,9 @@ pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Re
         | Edit::SetTemplateHidden { .. }
         | Edit::ReplacePages { .. }
         | Edit::SetPageBox { .. }
+        | Edit::CropPagesTo { .. }
+        | Edit::ResizePages { .. }
+        | Edit::InterleavePages { .. }
         | Edit::SetTransition { .. }
         | Edit::InsertPagesFrom { .. }
         // "Assemble the document: insert, rotate or delete pages and create bookmarks" (Table 22).
@@ -550,6 +553,35 @@ fn invalidate_form_script_snapshot(cx: &mut EditCtx) {
     }
 }
 
+/// Remove White Margins, Resize Pages and Merge Front and Back Scans.
+fn run_page_size_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit) -> Result<(), EditError> {
+    match edit {
+        Edit::CropPagesTo { crops } => {
+            for (page, rect) in crops {
+                pdfcraft_organize::set_page_box(doc, &[*page], pdfcraft_organize::PageBox::Crop, pdfcraft_organize::BoxSpec::Rect(*rect))?;
+            }
+        }
+        Edit::ResizePages { pages, width, height, fit, match_orientation } => {
+            pdfcraft_organize::resize_pages(doc, pages, *width, *height, *fit, *match_orientation)?
+        }
+        Edit::InterleavePages { backs, backs_at, reverse_backs } => {
+            let at = match backs {
+                Some((name, bytes)) => {
+                    let src = crate::sources::open_source_into(name, bytes, doc)?;
+                    let n = pdfcraft_organize::page_count(doc)?;
+                    let all: Vec<usize> = (0..pdfcraft_organize::page_count(&src)?).collect();
+                    pdfcraft_organize::import_pages(doc, &src, &all, n)?;
+                    n
+                }
+                None => *backs_at,
+            };
+            pdfcraft_organize::interleave_pages(doc, at, *reverse_backs)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Perform an edit on a working copy (the caller discards it on error).
 pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx) -> Result<(), EditError> {
     match edit {
@@ -581,6 +613,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
             pdfcraft_organize::replace_pages(doc, pages, &src, src_pages)?;
         }
         Edit::SetPageBox { pages, which, spec } => pdfcraft_organize::set_page_box(doc, pages, *which, *spec)?,
+        Edit::CropPagesTo { .. } | Edit::ResizePages { .. } | Edit::InterleavePages { .. } => run_page_size_edit(doc, edit)?,
         Edit::SetTransition { pages, spec } => pdfcraft_organize::set_transition(doc, pages, spec)?,
         Edit::InsertPagesFrom { name, bytes, pages, at, field_conflicts } => {
             let src = crate::sources::open_source_into(name, bytes, doc)?;

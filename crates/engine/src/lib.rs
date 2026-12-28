@@ -13,6 +13,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod actions;
+pub mod ask;
 pub mod autotag;
 mod bookmarks;
 pub mod build_info;
@@ -46,11 +47,13 @@ mod open;
 pub mod open_parameters;
 pub mod optimizer;
 mod page_filter;
+pub mod page_scan;
 mod pictures;
 pub mod print_raster;
 pub mod printcheck;
 mod protection;
 mod rename;
+pub mod review_notes;
 mod rich_copy;
 pub mod scan_clean;
 mod scan_colours;
@@ -59,6 +62,7 @@ mod session;
 pub mod signature_image;
 pub mod signature_scan;
 mod sources;
+pub mod spelling;
 pub mod spooler;
 mod stamp_preview;
 pub mod synctex;
@@ -87,7 +91,7 @@ pub use stamp_preview::{CommentLayer, StampPreview};
 pub use text_preview::{TextEditPreview, UnmarkedPages};
 
 pub use pdfcraft_organize::{
-    BoxSpec, FieldConflicts, MAX_IMPORT_BOOKMARKS, OutlineNode, OutlineTree, PageBox, SplitBy, Transition, TransitionSpec, mime_for_name,
+    BoxSpec, FieldConflicts, MAX_IMPORT_BOOKMARKS, OutlineNode, OutlineTree, PageBox, ResizeFit, SplitBy, Transition, TransitionSpec, mime_for_name,
     split_ranges, unmapped as outline_unmapped, view_arity as outline_view_arity,
 };
 
