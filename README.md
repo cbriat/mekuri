@@ -19,6 +19,12 @@
 *Mekuri* (めくり) is Japanese for turning a page. It is also the flip-card stand on a rakugo stage that
 shows who is speaking: reading, and giving a talk.
 
+## Download
+
+The [latest release](https://github.com/cbriat/mekuri/releases/latest) has Mekuri for macOS (Apple
+silicon), Linux (x86-64) and Windows (x86-64). The builds aren't signed by a certificate authority, so
+each system asks once before the first start: the release notes say how to allow it.
+
 ## Give a talk from a PDF
 
 **View ▸ Presenter screen** (⇧⌘L) shows the slides full screen on the projector and, on your own
