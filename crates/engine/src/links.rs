@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub const GITHUB: &str = "https://github.com/cbriat/mekuri";
 /// PdfCraft by the ArtCraft team, which Mekuri is based on.
 pub const BASED_ON: &str = "https://github.com/storytold/pdfcraft";
+/// Where people can support Mekuri's development with a donation.
+pub const DONATE: &str = "https://ko-fi.com/cbriat";
 
 /// A link and the registry command that opens it.
 #[derive(Clone, Copy, Debug)]
@@ -23,6 +25,7 @@ pub struct Link {
 pub const LINKS: &[Link] = &[
     Link { command: "help.github", label: "Mekuri on GitHub", url: GITHUB, icon: "code-xml" },
     Link { command: "help.based_on", label: "PdfCraft, which Mekuri is based on", url: BASED_ON, icon: "external-link" },
+    Link { command: "help.donate", label: "Support Mekuri on Ko-fi", url: DONATE, icon: "star" },
 ];
 
 pub fn for_command(id: &str) -> Option<&'static Link> {

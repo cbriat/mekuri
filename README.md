@@ -183,6 +183,11 @@ on, if they are there, and leaves that app's own folder unchanged. Mekuri has no
 To make a macOS app bundle, see `packaging/macos/package.sh`. To set Mekuri as the app for PDF and
 DjVu files: Finder ▸ Get Info on a file ▸ Open with ▸ Mekuri ▸ Change All.
 
+## Support
+
+Mekuri is free and open source. If it is useful to you, you can support its development on
+[Ko-fi](https://ko-fi.com/cbriat), also from **Help ▸ Support Mekuri on Ko-fi**.
+
 ## Licence and credits
 
 Mekuri is a modified version of open-source software and keeps its licence: MIT or Apache-2.0, at your

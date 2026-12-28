@@ -468,6 +468,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("help.shortcuts", "Keyboard shortcuts", HELP, None, Nothing, "circle-help"),
     c("help.github", "Mekuri on GitHub", HELP, None, Nothing, "code-xml"),
     c("help.based_on", "PdfCraft, which Mekuri is based on", HELP, None, Nothing, "external-link"),
+    c("help.donate", "Support Mekuri on Ko-fi", HELP, None, Nothing, "star"),
     // Mekuri doesn't offer PdfCraft's releases: off the menus and the palette (`NOT_OFFERED`).
     c("help.check_updates", "Check for updates…", None, None, Nothing, "cloud"),
     c("help.about", "About Mekuri", HELP, None, Nothing, "info"),
