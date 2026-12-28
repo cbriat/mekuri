@@ -275,7 +275,7 @@ fn a_question_is_answered_with_a_button_to_the_page_it_cites() {
                 }
             }
         }
-        let body = r#"{"content":[{"type":"text","text":"It is on the second page.","citations":[{"type":"content_block_location","cited_text":"Results","start_block_index":1,"end_block_index":2}]}],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":7}}"#;
+        let body = r#"{"choices":[{"message":{"role":"assistant","content":"It is on the second page [p. 2: \"Results\"]."},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":7}}"#;
         let reply = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len());
         s.write_all(reply.as_bytes()).expect("write");
         String::from_utf8_lossy(&seen).to_string()
@@ -283,6 +283,7 @@ fn a_question_is_answered_with_a_button_to_the_page_it_cites() {
     let mut h = harness(&["Intro", "Results"]);
     h.state_mut().ask_endpoint = Some(format!("http://127.0.0.1:{port}"));
     h.state_mut().set_ask_key("test-key");
+    h.state_mut().set_ask_provider(pdfcraft_engine::ask::Provider::OpenAi, "some-model");
     h.state_mut().right = Some(pdfcraft_ui_egui::RightPanel::Ask);
     h.run_steps(2);
     assert!(h.query_by_label("Question").is_none(), "nothing can be asked before it is turned on");
@@ -307,4 +308,37 @@ fn a_question_is_answered_with_a_button_to_the_page_it_cites() {
     h.get_by_label("Page 2").click();
     h.run_steps(3);
     assert_eq!(h.state().views[0].current, 1, "the citation turns to page 2");
+}
+
+/// Ask's settings: Ollama is the provider until another is chosen, and List models fills the
+/// model menu with the models it has.
+#[test]
+fn list_models_offers_the_models_ollama_has() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 8192];
+        let _ = s.read(&mut buf);
+        let body = r#"{"models":[{"name":"local-model:7b"}]}"#;
+        let _ = s.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).as_bytes());
+    });
+    let mut h = harness(&["Intro"]);
+    h.state_mut().ask_endpoint = Some(format!("http://127.0.0.1:{port}"));
+    h.state_mut().right = Some(pdfcraft_ui_egui::RightPanel::Ask);
+    h.run_steps(2);
+    h.get_by_label("Turn on").click();
+    h.run_steps(2);
+    let shows = |h: &Harness<'static, PdfCraftApp>, text: &str| {
+        h.query_by(|n| n.label().as_deref() == Some(text) || n.value().as_deref() == Some(text)).is_some()
+    };
+    assert!(shows(&h, "Ollama (on this computer)"), "Ollama is the provider at first");
+    h.get_by_label("List models").click();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !shows(&h, "local-model:7b") {
+        h.run_steps(1);
+        assert!(std::time::Instant::now() < deadline, "the models are listed");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }

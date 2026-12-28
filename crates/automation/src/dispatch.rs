@@ -180,20 +180,31 @@ impl Automation {
                 json!({ "misspelled": words })
             }
             "doc_ask" => {
-                use pdfcraft_engine::ask;
+                use pdfcraft_engine::ask::{self, Connection, Provider};
                 let doc = self.doc(&a)?;
                 doc.check_copying().map_err(failed)?;
                 let question = a.str("question")?.to_string();
-                let model = a.opt_str("model")?.unwrap_or(ask::DEFAULT_MODEL).to_string();
-                let body = ask::request_body(&model, &doc.name, &ask::page_texts(doc), &[], &question).map_err(failed)?;
-                let credential =
-                    ask::find_credential(None).ok_or_else(|| failed("no API key: set ANTHROPIC_API_KEY or sign in with ant auth login"))?;
-                let answer = ask::ask(ask::DEFAULT_ENDPOINT, &credential, &body).map_err(failed)?;
-                let cited: Vec<Value> =
-                    answer.parts.iter().flat_map(|p| p.citations.iter()).map(|c| json!({ "page": c.page + 1, "quote": c.quote })).collect();
+                let provider = match a.opt_str("provider")? {
+                    None => Provider::Ollama,
+                    Some(p) => Provider::from_id(p)
+                        .ok_or_else(|| ToolError::InvalidArgs(format!("provider is ollama, anthropic, openai or google, not {p:?}")))?,
+                };
+                let model = a.opt_str("model")?.map(str::to_string).or_else(|| provider.default_model().map(str::to_string));
+                let model = model.ok_or_else(|| ToolError::InvalidArgs(format!("pass model: the name of a {} model", provider.name())))?;
+                let mut conn = Connection::new(provider, &model);
+                conn.key = ask::find_key(provider, None);
+                let (title, pages) = (doc.name.clone(), ask::page_texts(doc));
+                let answer = ask::ask(&conn, &title, &pages, &[], &question).map_err(failed)?;
+                let cited: Vec<Value> = answer
+                    .parts
+                    .iter()
+                    .flat_map(|p| p.citations.iter())
+                    .map(|c| json!({ "page": c.page + 1, "quote": c.quote, "checked": c.verified }))
+                    .collect();
                 json!({
                     "answer": answer.text(),
                     "citations": cited,
+                    "pages_read": answer.pages_read.map(|p| p.iter().map(|n| n + 1).collect::<Vec<_>>()),
                     "stopped": answer.stopped,
                     "input_tokens": answer.input_tokens,
                     "output_tokens": answer.output_tokens,

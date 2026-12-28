@@ -185,8 +185,7 @@ const DISPLAY: &[&str] = &[
 const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.dark"];
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
-const MODES: &[&str] =
-    &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
+const MODES: &[&str] = &["view.full_screen", "view.presenter", "view.read_mode", crate::viewer_prefs::TOGGLE];
 const BOOK_TEXT: &[&str] = &["view.book_text_larger", "view.book_text_smaller", "view.book_text_default", SEP, "view.book_spreads"];
 const PAGES: &[&str] = &[
     "page.organize",

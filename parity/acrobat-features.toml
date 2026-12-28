@@ -9842,11 +9842,11 @@ title = "AI provider interface (local model or own endpoint), off by default"
 area = "N"
 tier = "P2"
 milestone = "M13"
-status = "partial"
+status = "shipped"
 commands = []
 tools = ["doc_ask"]
-evidence = ["crates/engine/src/ask.rs::a_question_is_sent_signed_and_its_answer_read"]
-notes = "Off by default, the person's own Anthropic credential and model name. Missing: local models and other providers."
+evidence = ["crates/engine/src/ask/tests.rs::every_provider_is_asked_its_own_way_and_its_citation_checked", "crates/engine/src/ask/tests.rs::each_provider_lists_the_models_it_has", "crates/ui-egui/tests/it/page_tools.rs::list_models_offers_the_models_ollama_has"]
+notes = "Ask about this document, off until turned on: Ollama on this computer (the default; nothing leaves it), or Anthropic, OpenAI and Google through their own APIs with the person's key (typed, saved in the macOS Keychain, or from ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY). Each provider's models are listed from the provider; Ollama's address can be changed. A document longer than the model reads at once goes as the pages most about the question."
 
 [[feature]]
 id = "misc.ai-summary"
@@ -9869,8 +9869,8 @@ milestone = "M13"
 status = "shipped"
 commands = []
 tools = ["doc_ask"]
-evidence = ["crates/engine/src/ask.rs::citations_name_the_page_they_quote", "crates/engine/src/ask.rs::a_question_is_sent_signed_and_its_answer_read", "crates/ui-egui/tests/it/page_tools.rs::a_question_is_answered_with_a_button_to_the_page_it_cites"]
-notes = "Side panel Ask about this document: off until turned on; the document's text (one block per page, with citations on) and the question go to Anthropic's Messages API (claude-opus-5-5 by default), signed with a key typed in the panel (kept for the run only), ANTHROPIC_API_KEY or an ant auth login sign-in. Answers show buttons for the pages they cite; follow-up questions reuse the cached document. Refused when copying text isn't allowed or the text is too long for one request."
+evidence = ["crates/engine/src/ask/tests.rs::every_provider_is_asked_its_own_way_and_its_citation_checked", "crates/engine/src/ask/cite.rs::a_quote_the_document_does_not_have_stays_unchecked_and_brackets_that_are_not_citations_stay_text", "crates/engine/src/ask/tests.rs::citations_of_chosen_pages_name_the_pages_they_came_from", "crates/ui-egui/tests/it/page_tools.rs::a_question_is_answered_with_a_button_to_the_page_it_cites"]
+notes = "Side panel Ask about this document: answers show buttons for the pages they cite. Anthropic's come from its citation feature; Ollama, OpenAI and Google are asked to cite with a short quote, which is looked for in the page's text: a quote found on another page moves there, one found nowhere is marked unchecked. Follow-up questions send the conversation so far (Anthropic caches the document)."
 
 [[feature]]
 id = "misc.ai-conversational-edit"

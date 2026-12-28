@@ -114,9 +114,11 @@ documents. It also:
   compared where it moved to.
 - **Rulers, guides and a loupe** (View menu) for checking figures and alignment.
 - **Read aloud** with your computer's voices (View ▸ Tools ▸ Prepare for accessibility).
-- **Ask about this document** (a side panel, off until you turn it on): your question and the
-  document's text go to Anthropic's Claude, with your own API key or `ant auth login` sign-in, and the
-  answer points to the pages it comes from. Nothing is sent until you ask.
+- **Ask about this document** (a side panel, off until you turn it on): questions about the open
+  document, answered with buttons for the pages the answer comes from. The model can run on your Mac
+  with [Ollama](https://ollama.com) (nothing leaves the computer), or be Anthropic's, OpenAI's or
+  Google's through their APIs with your own key, kept in the Keychain if you save it. Quotes the model
+  gives are checked against the page, and ones it made up are marked.
 
 ## Everything else a PDF app should do
 

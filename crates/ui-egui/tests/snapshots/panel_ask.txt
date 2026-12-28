@@ -1,5 +1,5 @@
 Label = "Ask about this document"
 Button "Close" [off]
 Label = "Ask questions about this document and get answers that point to the pages they come from."
-Label = "When you ask, the document's text and your question are sent to Anthropic, whose Claude model answers. It uses your own API key (or an ant auth login sign-in) and is billed to your Anthropic account. Nothing is sent until you ask."
+Label = "Answers come from a language model: Ollama on this computer, or Anthropic, OpenAI or Google with your own API key. You choose which after turning this on, and nothing is sent until you ask."
 Button "Turn on"

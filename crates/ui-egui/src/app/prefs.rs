@@ -111,7 +111,9 @@ impl PdfCraftApp {
             "book_spreads": self.book_spreads,
             "spelling": crate::spell::enabled(),
             "ask_enabled": self.ask.enabled,
-            "ask_model": self.ask.model,
+            "ask_provider": self.ask.provider.id(),
+            "ask_models": self.ask.models.iter().map(|(p, m)| (p.id().to_string(), serde_json::Value::from(m.clone()))).collect::<serde_json::Map<_, _>>(),
+            "ask_ollama_address": self.ask.ollama_address,
             "library_folders": self.library.folders,
             "scroll_speed": self.scroll_speed,
             "invert_middle_drag": self.invert_middle_drag,
@@ -285,8 +287,18 @@ impl PdfCraftApp {
         if let Some(on) = v["ask_enabled"].as_bool() {
             self.ask.enabled = on;
         }
-        if let Some(model) = v["ask_model"].as_str().filter(|m| !m.trim().is_empty()) {
-            self.ask.model = model.to_string();
+        if let Some(p) = v["ask_provider"].as_str().and_then(pdfcraft_engine::ask::Provider::from_id) {
+            self.ask.provider = p;
+        }
+        if let Some(models) = v["ask_models"].as_object() {
+            for (id, m) in models {
+                if let (Some(p), Some(m)) = (pdfcraft_engine::ask::Provider::from_id(id), m.as_str()) {
+                    self.ask.models.insert(p, m.to_string());
+                }
+            }
+        }
+        if let Some(a) = v["ask_ollama_address"].as_str().filter(|a| !a.trim().is_empty()) {
+            self.ask.ollama_address = a.to_string();
         }
         if let Some(on) = v["spelling"].as_bool() {
             crate::spell::set_enabled(on);

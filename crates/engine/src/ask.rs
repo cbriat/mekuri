@@ -1,54 +1,138 @@
-//! Ask about this document: a question about the open document goes to Claude (Anthropic's
-//! Messages API) with the document's text, one block per page, and comes back answered with the
-//! pages it rests on.
+//! Ask about this document: a question about the open document goes to a language model with the
+//! document's text, page by page, and comes back answered with the pages it rests on.
 //!
-//! Off until the person turns it on and gives a credential: the document's text leaves the
-//! computer only when they ask a question. The request uses the person's own API key (or the
-//! token of an `ant auth login` sign-in) and is billed to their Anthropic account.
+//! Four providers, each through its own API: Ollama, running models on this computer (nothing
+//! leaves it), and Anthropic, OpenAI and Google, with the person's own key and billed to their
+//! account. Off until the person turns it on; a cloud provider gets the document's text only when
+//! a question is asked.
 //!
-//! Each page is one block of a "custom content" document with citations on, so every citation
-//! the answer carries names the block, and so the page, it quotes. The document block is cached,
-//! so follow-up questions about the same document cost less. Earlier answers are sent back as
-//! they came, unchanged.
+//! Anthropic's citations come from its own citation feature. The others are asked to cite each
+//! page they rely on with a short quote, and each quote is looked for in the page's text
+//! ([`cite`]): a quote the page doesn't have is shown as unchecked. A document longer than the
+//! model reads at once goes as the pages most about the question ([`pick`]).
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
-/// The Messages API version this request is written for.
-pub const API_VERSION: &str = "2026-10-21";
-/// The model asked, unless the person picks another.
-pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
-pub const DEFAULT_ENDPOINT: &str = "https://api.anthropic.com";
-/// Server-side fallback when a safety classifier declines: another model answers instead.
-const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
-/// The most text sent for one document, in characters: about 750 000 tokens, inside the
-/// model's context with room for the conversation. A longer document is refused, not cut.
-pub const MAX_DOCUMENT_CHARS: usize = 3_000_000;
+mod cite;
+pub mod keys;
+mod pick;
+mod providers;
 
-const SYSTEM: &str = "You answer questions about the document the person has open, using only what the document says. \
-Cite the passages you rely on. If the document doesn't answer the question, say so plainly rather than guessing. \
-Answer in the language of the question, briefly, in plain prose.";
+pub use providers::ANTHROPIC_VERSION as API_VERSION;
 
-/// How the request is signed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Credential {
-    /// An API key (`x-api-key`).
-    ApiKey(String),
-    /// An access token from `ant auth login` (`Authorization: Bearer`).
-    Bearer(String),
+/// Where questions go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Provider {
+    /// Models run by Ollama on this computer.
+    Ollama,
+    Anthropic,
+    OpenAi,
+    Google,
 }
 
-/// One earlier question and the answer's content as the API returned it.
+impl Provider {
+    pub const ALL: [Provider; 4] = [Provider::Ollama, Provider::Anthropic, Provider::OpenAi, Provider::Google];
+
+    /// A stable name for settings and the automation interface.
+    pub fn id(self) -> &'static str {
+        match self {
+            Provider::Ollama => "ollama",
+            Provider::Anthropic => "anthropic",
+            Provider::OpenAi => "openai",
+            Provider::Google => "google",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Provider> {
+        Provider::ALL.into_iter().find(|p| p.id() == id.trim().to_ascii_lowercase())
+    }
+
+    /// The name people know it by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Provider::Ollama => "Ollama",
+            Provider::Anthropic => "Anthropic",
+            Provider::OpenAi => "OpenAI",
+            Provider::Google => "Google",
+        }
+    }
+
+    pub fn default_endpoint(self) -> &'static str {
+        match self {
+            Provider::Ollama => "http://127.0.0.1:11434",
+            Provider::Anthropic => "https://api.anthropic.com",
+            Provider::OpenAi => "https://api.openai.com",
+            Provider::Google => "https://generativelanguage.googleapis.com",
+        }
+    }
+
+    /// Whether the model runs on this computer, so nothing is sent away.
+    pub fn is_local(self) -> bool {
+        self == Provider::Ollama
+    }
+
+    pub fn needs_key(self) -> bool {
+        !self.is_local()
+    }
+
+    /// The environment variables a key is read from, in order.
+    pub fn key_variables(self) -> &'static [&'static str] {
+        match self {
+            Provider::Ollama => &[],
+            Provider::Anthropic => &["ANTHROPIC_API_KEY"],
+            Provider::OpenAi => &["OPENAI_API_KEY"],
+            Provider::Google => &["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        }
+    }
+
+    /// The model used when none is chosen: only Anthropic's is named here; the others are picked
+    /// from the provider's own list, which changes too often to name one.
+    pub fn default_model(self) -> Option<&'static str> {
+        (self == Provider::Anthropic).then_some("claude-opus-5-5")
+    }
+
+    /// How much of the document goes at once, in characters, before the pages are chosen.
+    fn budget(self, context_tokens: usize) -> usize {
+        match self {
+            Provider::Anthropic => 3_000_000,
+            Provider::Google => 2_000_000,
+            Provider::OpenAi => 300_000,
+            // Three characters a token, less room for the question and the answer.
+            Provider::Ollama => context_tokens.saturating_sub(12_000).max(4_000) * 3,
+        }
+    }
+}
+
+/// Where and how a question is sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Connection {
+    pub provider: Provider,
+    pub endpoint: String,
+    pub model: String,
+    /// The API key (`Bearer <token>` for an `ant auth login` token); `None` for Ollama.
+    pub key: Option<String>,
+}
+
+impl Connection {
+    pub fn new(provider: Provider, model: &str) -> Self {
+        Self { provider, endpoint: provider.default_endpoint().into(), model: model.into(), key: None }
+    }
+}
+
+/// One earlier question and its answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Turn {
     pub question: String,
-    pub content: Value,
+    pub answer: Answer,
 }
 
-/// A passage the answer cites: the page (0-based) and the text quoted from it.
+/// A passage the answer cites: the page (0-based), the text quoted from it, and whether that text
+/// was found on the page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Citation {
     pub page: usize,
     pub quote: String,
+    pub verified: bool,
 }
 
 /// A piece of the answer and the passages it cites.
@@ -61,7 +145,7 @@ pub struct AnswerPart {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub parts: Vec<AnswerPart>,
-    /// The answer's content as returned, to send back with the next question.
+    /// The answer as the provider returned it, to send back with the next question.
     pub content: Value,
     /// Why the answer ended, when not because it was complete: `max_tokens` (cut short) or
     /// `refusal` (declined).
@@ -69,148 +153,162 @@ pub struct Answer {
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cached_tokens: u64,
+    /// When the document was too long to send whole: the pages that were sent (0-based).
+    pub pages_read: Option<Vec<usize>>,
 }
 
 impl Answer {
-    /// The answer as plain text.
+    /// The answer as plain text, without its citations.
     pub fn text(&self) -> String {
         self.parts.iter().map(|p| p.text.as_str()).collect()
     }
+
+    /// The answer as the model wrote it (citation marks included), for the next question.
+    fn raw_text(&self) -> String {
+        match &self.content {
+            Value::String(s) => s.clone(),
+            other => other.as_array().map(|blocks| blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect()).unwrap_or_default(),
+        }
+    }
 }
 
-/// The request body: the document's pages (their text, in order), the earlier turns, and the
-/// new question.
-pub fn request_body(model: &str, title: &str, pages: &[String], history: &[Turn], question: &str) -> Result<Value, String> {
-    let total: usize = pages.iter().map(|p| p.chars().count()).sum();
-    if total > MAX_DOCUMENT_CHARS {
-        return Err(format!("the document has too much text to send ({total} characters; at most {MAX_DOCUMENT_CHARS})"));
-    }
-    if total == 0 {
+/// What goes out: every page's text (by page index) and which pages are sent.
+pub(crate) struct Sent {
+    texts: Vec<String>,
+    pages: Vec<usize>,
+    /// The model's context length (Ollama), in tokens.
+    context_tokens: usize,
+}
+
+/// The pages to send. Fails when the document has no text.
+fn prepare(conn: &Connection, pages: &[String], question: &str, context_tokens: usize) -> Result<Sent, String> {
+    if pages.iter().all(|p| p.trim().is_empty()) {
         return Err("the document has no text to ask about (a scan needs Recognize text first)".into());
     }
-    // A block may not be empty: a page without text says so, and keeps its place.
-    let blocks: Vec<Value> = pages
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let text = if p.trim().is_empty() { format!("[Page {} has no text]", i + 1) } else { p.clone() };
-            json!({ "type": "text", "text": text })
-        })
-        .collect();
-    let document = json!({
-        "type": "document",
-        "source": { "type": "content", "content": blocks },
-        "title": title,
-        "context": "Each content block is one page of the document, in order: block 0 is page 1.",
-        "citations": { "enabled": true },
-        "cache_control": { "type": "ephemeral" },
-    });
-    let mut messages = Vec::new();
-    for (i, turn) in history.iter().enumerate() {
-        let user = if i == 0 { json!([document.clone(), { "type": "text", "text": turn.question }]) } else { json!(turn.question) };
-        messages.push(json!({ "role": "user", "content": user }));
-        messages.push(json!({ "role": "assistant", "content": turn.content }));
+    let chosen = pick::pages_for(question, pages, conn.provider.budget(context_tokens));
+    let pages_sent = chosen.unwrap_or_else(|| (0..pages.len()).collect());
+    if pages_sent.is_empty() {
+        return Err("no page of the document fits what this model reads at once".into());
     }
-    let user = if history.is_empty() { json!([document, { "type": "text", "text": question }]) } else { json!(question) };
-    messages.push(json!({ "role": "user", "content": user }));
-    Ok(json!({
-        "model": model,
-        "max_tokens": 16000,
-        "system": SYSTEM,
-        "output_config": { "effort": "medium" },
-        "fallbacks": "default",
-        "messages": messages,
-    }))
+    Ok(Sent { texts: pages.to_vec(), pages: pages_sent, context_tokens })
 }
 
-/// The answer in a Messages API response.
-pub fn parse_answer(response: &Value) -> Result<Answer, String> {
-    if let Some(e) = response.get("error") {
-        let kind = e.get("type").and_then(Value::as_str).unwrap_or("error");
-        let message = e.get("message").and_then(Value::as_str).unwrap_or("");
-        return Err(format!("{kind}: {message}"));
-    }
-    let content = response.get("content").cloned().ok_or("the response has no content")?;
-    let stop = response.get("stop_reason").and_then(Value::as_str).unwrap_or("");
-    let mut parts = Vec::new();
-    for block in content.as_array().map(Vec::as_slice).unwrap_or_default() {
-        if block.get("type").and_then(Value::as_str) != Some("text") {
-            continue;
-        }
-        let text = block.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-        let citations = block
-            .get("citations")
-            .and_then(Value::as_array)
-            .map(|list| {
-                list.iter()
-                    .filter_map(|c| {
-                        let page = c.get("start_block_index").and_then(Value::as_u64)?;
-                        let quote = c.get("cited_text").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                        Some(Citation { page: page as usize, quote })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        parts.push(AnswerPart { text, citations });
-    }
-    let usage = response.get("usage");
-    let n = |k: &str| usage.and_then(|u| u.get(k)).and_then(Value::as_u64).unwrap_or(0);
-    Ok(Answer {
-        parts,
-        content,
-        stopped: matches!(stop, "max_tokens" | "refusal").then(|| stop.to_string()),
-        input_tokens: n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens"),
-        output_tokens: n("output_tokens"),
-        cached_tokens: n("cache_read_input_tokens"),
-    })
+/// The request [`ask`] would send (URL and body), for checking without a network.
+pub fn request(conn: &Connection, title: &str, pages: &[String], history: &[Turn], question: &str) -> Result<(String, Value), String> {
+    let sent = prepare(conn, pages, question, 32_768)?;
+    let (url, _, body) = providers::request(conn, title, &sent, history, question);
+    Ok((url, body))
 }
 
-/// The credential to sign with: `stored` (typed into the app), else `ANTHROPIC_API_KEY`, else
-/// the access token of an `ant auth login` sign-in.
+/// The key to use for `provider`: `typed` (in the app), else the saved one, else the provider's
+/// environment variable, else (Anthropic) the token of an `ant auth login` sign-in.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn find_credential(stored: Option<&str>) -> Option<Credential> {
-    if let Some(key) = stored.map(str::trim).filter(|k| !k.is_empty()) {
-        return Some(Credential::ApiKey(key.to_string()));
+pub fn find_key(provider: Provider, typed: Option<&str>) -> Option<String> {
+    if !provider.needs_key() {
+        return None;
     }
-    if let Some(key) = std::env::var("ANTHROPIC_API_KEY").ok().filter(|k| !k.trim().is_empty()) {
-        return Some(Credential::ApiKey(key.trim().to_string()));
+    if let Some(k) = typed.map(str::trim).filter(|k| !k.is_empty()) {
+        return Some(k.to_string());
     }
-    let out = std::process::Command::new("ant").args(["auth", "print-credentials", "--access-token"]).output().ok()?;
-    let token = String::from_utf8(out.stdout).ok()?.trim().to_string();
-    (out.status.success() && !token.is_empty()).then_some(Credential::Bearer(token))
+    if let Some(k) = keys::saved(provider).or_else(|| keys::from_environment(provider)) {
+        return Some(k);
+    }
+    if provider == Provider::Anthropic {
+        let out = std::process::Command::new("ant").args(["auth", "print-credentials", "--access-token"]).output().ok()?;
+        let token = String::from_utf8(out.stdout).ok()?.trim().to_string();
+        return (out.status.success() && !token.is_empty()).then(|| format!("Bearer {token}"));
+    }
+    None
 }
 
-/// Send `body` to the Messages API at `endpoint` and read the answer. Blocks until it comes
-/// (a long document can take a minute): call it off the interface's thread.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn ask(endpoint: &str, credential: &Credential, body: &Value) -> Result<Answer, String> {
+fn agent() -> ureq::Agent {
     // The operating system checks the certificate chain, as craft-update's agents do.
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    let agent = ureq::Agent::config_builder()
+    ureq::Agent::config_builder()
         .tls_config(tls)
         .http_status_as_error(false)
-        .timeout_global(Some(std::time::Duration::from_secs(600)))
+        .timeout_global(Some(std::time::Duration::from_secs(900)))
         .user_agent(concat!("Mekuri/", env!("CARGO_PKG_VERSION")))
         .build()
-        .new_agent();
-    let url = format!("{}/v1/messages", endpoint.trim_end_matches('/'));
-    let request =
-        agent.post(&url).header("content-type", "application/json").header("anthropic-version", API_VERSION).header("anthropic-beta", FALLBACK_BETA);
-    let request = match credential {
-        Credential::ApiKey(k) => request.header("x-api-key", k),
-        Credential::Bearer(t) => request.header("authorization", &format!("Bearer {t}")),
-    };
-    let mut response = request.send(body.to_string()).map_err(|e| format!("couldn't reach {endpoint}: {e}"))?;
-    let status = response.status().as_u16();
-    let text = response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
-    let value: Value = serde_json::from_str(&text).map_err(|_| format!("the answer couldn't be read (HTTP {status})"))?;
-    if !(200..300).contains(&status) && value.get("error").is_none() {
-        return Err(format!("HTTP {status}"));
-    }
-    parse_answer(&value)
+        .new_agent()
 }
 
-/// The text of every page of `doc`, in order, for [`request_body`].
+#[cfg(not(target_arch = "wasm32"))]
+fn read(provider: Provider, endpoint: &str, response: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
+    let mut response = response.map_err(|e| match (provider, &e) {
+        (Provider::Ollama, ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound) => {
+            format!("Ollama isn't running at {endpoint}. Open the Ollama app (or install it from ollama.com) and try again.")
+        }
+        (Provider::Ollama, _) => format!("couldn't reach Ollama at {endpoint}: {e}"),
+        _ => format!("couldn't reach {}: {e}", provider.name()),
+    })?;
+    let status = response.status().as_u16();
+    let text = response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
+    let value: Value = serde_json::from_str(&text).map_err(|_| format!("{} answered something that isn't JSON (HTTP {status})", provider.name()))?;
+    if !(200..300).contains(&status) && providers::error_in(provider, &value).is_none() {
+        return Err(format!("{}: HTTP {status}", provider.name()));
+    }
+    Ok(value)
+}
+
+/// How many tokens the Ollama model reads at once, from its own description.
+#[cfg(not(target_arch = "wasm32"))]
+fn ollama_context(conn: &Connection) -> usize {
+    let url = format!("{}/api/show", conn.endpoint.trim_end_matches('/'));
+    let body = serde_json::json!({ "model": conn.model }).to_string();
+    let shown = read(conn.provider, &conn.endpoint, agent().post(&url).header("content-type", "application/json").send(body));
+    shown
+        .ok()
+        .and_then(|v| {
+            v.get("model_info")
+                .and_then(Value::as_object)
+                .and_then(|m| m.iter().find(|(k, _)| k.ends_with(".context_length")).and_then(|(_, n)| n.as_u64()))
+        })
+        .map_or(8192, |n| n as usize)
+}
+
+/// Ask `question` about the document whose pages' text is `pages` and wait for the answer (a
+/// minute or more for a long document or a local model): call it off the interface's thread.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ask(conn: &Connection, title: &str, pages: &[String], history: &[Turn], question: &str) -> Result<Answer, String> {
+    if conn.model.trim().is_empty() {
+        return Err("choose a model first".into());
+    }
+    if conn.provider.needs_key() && conn.key.as_deref().is_none_or(|k| k.trim().is_empty()) {
+        return Err(format!(
+            "no {} API key: add one in the panel's settings or set {}",
+            conn.provider.name(),
+            conn.provider.key_variables().join(" or ")
+        ));
+    }
+    let context = if conn.provider == Provider::Ollama { ollama_context(conn) } else { 0 };
+    let sent = prepare(conn, pages, question, context)?;
+    let (url, headers, body) = providers::request(conn, title, &sent, history, question);
+    let mut request = agent().post(&url).header("content-type", "application/json");
+    for (k, v) in &headers {
+        request = request.header(k.as_str(), v.as_str());
+    }
+    let value = read(conn.provider, &conn.endpoint, request.send(body.to_string()))?;
+    providers::answer(conn.provider, &value, &sent)
+}
+
+/// The models `conn`'s provider offers (for Ollama, those installed on this computer).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn models(conn: &Connection) -> Result<Vec<String>, String> {
+    if conn.provider.needs_key() && conn.key.as_deref().is_none_or(|k| k.trim().is_empty()) {
+        return Err(format!("no {} API key", conn.provider.name()));
+    }
+    let (url, headers) = providers::models_request(conn);
+    let mut request = agent().get(&url);
+    for (k, v) in &headers {
+        request = request.header(k.as_str(), v.as_str());
+    }
+    let value = read(conn.provider, &conn.endpoint, request.call())?;
+    providers::models_in(conn.provider, &value)
+}
+
+/// The text of every page of `doc`, in order.
 pub fn page_texts(doc: &crate::Document) -> Vec<String> {
     let mut r = pdfcraft_render::PageRenderer::new(doc.bytes.clone(), doc.config.clone());
     (0..doc.info.pages.len())
@@ -222,85 +320,4 @@ pub fn page_texts(doc: &crate::Document) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_page_is_a_block_and_the_document_goes_only_with_the_first_question() {
-        let pages = vec!["Intro".to_string(), String::new(), "Results".to_string()];
-        let first = request_body(DEFAULT_MODEL, "paper.pdf", &pages, &[], "What is shown?").expect("body");
-        let doc = &first["messages"][0]["content"][0];
-        assert_eq!(doc["source"]["content"].as_array().map(Vec::len), Some(3));
-        assert!(doc["source"]["content"][1]["text"].as_str().is_some_and(|t| !t.is_empty()), "an empty page keeps a block");
-        assert_eq!(doc["citations"]["enabled"], true);
-        let turn = Turn { question: "What is shown?".into(), content: json!([{ "type": "text", "text": "Results." }]) };
-        let second = request_body(DEFAULT_MODEL, "paper.pdf", &pages, std::slice::from_ref(&turn), "And then?").expect("body");
-        let messages = second["messages"].as_array().expect("messages");
-        assert_eq!(messages.len(), 3);
-        assert_eq!(messages[0]["content"][0], *doc, "the same document block, so its cache is used");
-        assert_eq!(messages[1]["content"], turn.content, "the earlier answer goes back as it came");
-        assert!(request_body(DEFAULT_MODEL, "x", &[String::new()], &[], "q").is_err(), "no text: nothing to ask about");
-    }
-
-    #[test]
-    fn citations_name_the_page_they_quote() {
-        let response = json!({
-            "content": [
-                { "type": "thinking", "thinking": "" },
-                { "type": "text", "text": "The method works " },
-                { "type": "text", "text": "on page three", "citations": [{ "type": "content_block_location", "cited_text": "It works.", "document_index": 0, "start_block_index": 2, "end_block_index": 3 }] }
-            ],
-            "stop_reason": "end_turn",
-            "usage": { "input_tokens": 10, "cache_read_input_tokens": 90, "output_tokens": 5 }
-        });
-        let a = parse_answer(&response).expect("answer");
-        assert_eq!(a.text(), "The method works on page three");
-        assert_eq!(a.parts[1].citations, vec![Citation { page: 2, quote: "It works.".into() }]);
-        assert!(a.stopped.is_none() && a.cached_tokens < a.input_tokens);
-        let refused = parse_answer(&json!({ "content": [], "stop_reason": "refusal" })).expect("answer");
-        assert_eq!(refused.stopped.as_deref(), Some("refusal"));
-        assert!(parse_answer(&json!({ "type": "error", "error": { "type": "authentication_error", "message": "invalid x-api-key" } })).is_err());
-    }
-
-    /// A request goes out signed and versioned, and the answer is read back, against a local
-    /// server that stands in for the API.
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_question_is_sent_signed_and_its_answer_read() {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        let server = std::thread::spawn(move || {
-            let (mut s, _) = listener.accept().expect("accept");
-            let mut seen = Vec::new();
-            let mut buf = [0u8; 65536];
-            // Read the headers and the body the length says.
-            loop {
-                let n = s.read(&mut buf).expect("read");
-                seen.extend_from_slice(&buf[..n]);
-                let text = String::from_utf8_lossy(&seen).to_string();
-                if let Some(end) = text.find("\r\n\r\n") {
-                    let length = text
-                        .lines()
-                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length: ").and_then(|v| v.trim().parse::<usize>().ok()));
-                    if seen.len() >= end + 4 + length.unwrap_or(0) {
-                        break;
-                    }
-                }
-                if n == 0 {
-                    break;
-                }
-            }
-            let body = r#"{"content":[{"type":"text","text":"Yes.","citations":[{"type":"content_block_location","cited_text":"Results","start_block_index":0,"end_block_index":1}]}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":1}}"#;
-            let reply = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len());
-            s.write_all(reply.as_bytes()).expect("write");
-            String::from_utf8_lossy(&seen).to_string()
-        });
-        let body = request_body(DEFAULT_MODEL, "paper.pdf", &["Results".into()], &[], "Any results?").expect("body");
-        let answer = ask(&format!("http://127.0.0.1:{port}"), &Credential::ApiKey("test-key".into()), &body).expect("answer");
-        let request = server.join().expect("server").to_ascii_lowercase();
-        assert!(request.starts_with("post /v1/messages"));
-        assert!(request.contains("x-api-key: test-key") && request.contains(&format!("anthropic-version: {API_VERSION}")));
-        assert_eq!(answer.parts[0].citations[0].page, 0);
-    }
-}
+mod tests;

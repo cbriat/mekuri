@@ -258,11 +258,16 @@ every explicit destination to the page with it.
   the right-click menu go to `dictionary.txt` beside the app's data.
 - Read aloud pipes each page's text to `say` (macOS), `spd-say` or `espeak-ng` (Linux), or Windows'
   speech synthesizer through PowerShell. Tests set `speech_override`.
-- Ask about this document (`pdfcraft_engine::ask`, `ui-egui/src/workflows/ask_ui.rs`) calls the
-  Messages API (`2026-10-21`, `claude-opus-5-5`, effort `medium`, server-side fallback on) with the pages
-  as one custom-content document with citations, cached for follow-up questions. The credential is a key
-  typed into the panel (memory only), `ANTHROPIC_API_KEY`, or `ant auth print-credentials
-  --access-token`. Tests point `ask_endpoint` at a local server.
+- Ask about this document (`pdfcraft_engine::ask`, `ui-egui/src/workflows/ask_ui.rs`) has four
+  providers, each through its own API (`ask/providers.rs`): Ollama's `/api/chat` on this computer
+  (`num_ctx` raised to what is sent, the model's context read from `/api/show`), Anthropic's Messages
+  API (`2026-10-21`, custom-content document with citations, cached; server-side fallback on),
+  OpenAI's Chat Completions and Google's `generateContent`. All but Anthropic get the pages marked
+  `<page n="N">` and cite `[p. N: "quote"]`; `ask/cite.rs` looks for each quote in the page text.
+  `ask/pick.rs` sends the pages most about the question when the document is too long. Keys:
+  typed (memory), macOS Keychain (`ask/keys.rs`), then `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+  `GEMINI_API_KEY`/`GOOGLE_API_KEY` (and `ant auth login` for Anthropic). Model lists come from each
+  provider. Tests point `ask_endpoint` at a local server.
 
 ## DjVu documents
 
