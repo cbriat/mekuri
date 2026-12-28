@@ -28,7 +28,7 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set("ProductName", "Mekuri")
         .set("FileDescription", "Mekuri command-line tool")
-        .set("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0.")
+        .set("LegalCopyright", "Copyright (c) Corentin Briat and the PdfCraft contributors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "pdfcraft-cli.exe")
         .set("InternalName", "pdfcraft-cli");
     if let Err(e) = res.compile() {

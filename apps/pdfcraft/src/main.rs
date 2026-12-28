@@ -105,7 +105,7 @@ const PDFCRAFT_FOLDER: &str = "PdfCraft";
 const LEGACY_STORAGE_KEY: &str = "printcraft";
 
 /// The preferences folder (`app.ron`, docs/development.md). In portable mode
-/// it is `PdfCraftData` beside the executable (#157). XDG desktops use the configuration base;
+/// it is `MekuriData` beside the executable (#157). XDG desktops use the configuration base;
 /// other platforms retain eframe's PdfCraft folder. Logs and recovery stay in the data folder.
 fn settings_dir() -> Option<std::path::PathBuf> {
     let legacy = eframe::storage_dir(DATA_FOLDER);

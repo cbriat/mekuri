@@ -11,12 +11,12 @@ sha256 = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
 source = "LICENSE-MIT"
 licences = ["MIT"]
 destination = "LICENSE-MIT"
-sha256 = "cd7032ea33b71427f188e34ffb4aee9d6868a57fd196037c5c8b2be03a2a0352"
+sha256 = "b5c11874ba0ad44b0ef9396f6decbb999b6b63f94b3d685d5f3e04b6e939d1a3"
 
 [[document]]
 source = "NOTICE"
 destination = "NOTICE"
-sha256 = "9ddc8d5c68f0f36dfc261efe2f28815f7a840778b8794b2563c4f125905db70f"
+sha256 = "ee833e22e5e7c89a3ba188a15954fcb1211ed7b3d17ad0514f2ae937a5560fdb"
 
 [[document]]
 source = "vendor/edit-session/LICENSE-MIT"

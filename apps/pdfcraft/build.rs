@@ -37,7 +37,7 @@ fn main() {
         .set_manifest(windows_manifest::WINDOWS_MANIFEST)
         .set("ProductName", "Mekuri")
         .set("FileDescription", "Mekuri PDF workbench")
-        .set("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0.")
+        .set("LegalCopyright", "Copyright (c) Corentin Briat and the PdfCraft contributors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "Mekuri.exe")
         .set("InternalName", "pdfcraft");
     if let Err(e) = res.compile() {
