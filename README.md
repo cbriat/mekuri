@@ -190,6 +190,8 @@ Mekuri is free and open source. If it is useful to you, you can support its deve
 
 ## Licence and credits
 
+<a href="https://github.com/cbriat"><img src="https://raw.githubusercontent.com/cbriat/cbriat/HEAD/logos/svg/t1e-seal-indigo.svg" width="64" height="64" align="right" alt="CB seal"></a>
+
 Mekuri is a modified version of open-source software and keeps its licence: MIT or Apache-2.0, at your
 option ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)). The original copyright notice
 and the required third-party notices are in [NOTICE](NOTICE); every bundled font, icon and other asset
