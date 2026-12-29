@@ -100,6 +100,7 @@ impl PdfCraftApp {
             // Kept only while the preference is on.
             "last_session": self.reopen_last_session.then(|| self.session_to_save()),
             "reload_changed_files": self.reload_changed_files,
+            "close_button_minimizes": self.close_button_minimizes,
             "system_title_bar": self.system_title_bar,
             "pinned_folders": self.pinned.folders,
             "pinned_folders_collapsed": self.pinned.collapsed,
@@ -262,28 +263,8 @@ impl PdfCraftApp {
         self.restore_signature_prefs(&v);
     }
 
-    /// The panels, combine view, zoom and recent files.
-    fn restore_layout_prefs(&mut self, v: &serde_json::Value) {
-        if let Some(on) = v["reopen_last_session"].as_bool() {
-            self.reopen_last_session = on;
-        }
-        if let Some(on) = v["restore_last_view"].as_bool() {
-            self.restore_last_view = on;
-        }
-        self.restore_last_views(&v["last_views"]);
-        self.last_session = last_session::LastSession::from_json(&v["last_session"]);
-        if let Some(on) = v["system_title_bar"].as_bool() {
-            self.system_title_bar = on;
-        }
-        if let Some(on) = v["reload_changed_files"].as_bool() {
-            self.reload_changed_files = on;
-        }
-        if let Some(on) = v["update_check_at_start"].as_bool() {
-            self.update_check_at_start = on;
-        }
-        if let Some(size) = v["book_text_size"].as_f64() {
-            self.session.set_book_text_size(size);
-        }
+    /// Ask: whether it is on, the provider, each provider's model and Ollama's address.
+    fn restore_ask_prefs(&mut self, v: &serde_json::Value) {
         if let Some(on) = v["ask_enabled"].as_bool() {
             self.ask.enabled = on;
         }
@@ -300,6 +281,34 @@ impl PdfCraftApp {
         if let Some(a) = v["ask_ollama_address"].as_str().filter(|a| !a.trim().is_empty()) {
             self.ask.ollama_address = a.to_string();
         }
+    }
+
+    /// The panels, combine view, zoom and recent files.
+    fn restore_layout_prefs(&mut self, v: &serde_json::Value) {
+        if let Some(on) = v["reopen_last_session"].as_bool() {
+            self.reopen_last_session = on;
+        }
+        if let Some(on) = v["restore_last_view"].as_bool() {
+            self.restore_last_view = on;
+        }
+        self.restore_last_views(&v["last_views"]);
+        self.last_session = last_session::LastSession::from_json(&v["last_session"]);
+        if let Some(on) = v["system_title_bar"].as_bool() {
+            self.system_title_bar = on;
+        }
+        if let Some(on) = v["reload_changed_files"].as_bool() {
+            self.reload_changed_files = on;
+        }
+        if let Some(on) = v["close_button_minimizes"].as_bool() {
+            self.close_button_minimizes = on;
+        }
+        if let Some(on) = v["update_check_at_start"].as_bool() {
+            self.update_check_at_start = on;
+        }
+        if let Some(size) = v["book_text_size"].as_f64() {
+            self.session.set_book_text_size(size);
+        }
+        self.restore_ask_prefs(v);
         if let Some(on) = v["spelling"].as_bool() {
             crate::spell::set_enabled(on);
         }

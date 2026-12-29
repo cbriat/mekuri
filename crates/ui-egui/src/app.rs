@@ -160,6 +160,7 @@ impl PdfCraftApp {
             last_session: Default::default(),
             quit_session: None,
             reload_changed_files: true,
+            close_button_minimizes: false,
             update_check_at_start: true,
             show_secured_notice: true,
             text_links: true,
@@ -341,6 +342,7 @@ impl PdfCraftApp {
             recovered_paths: Default::default(),
             last_autosave: None,
             allow_quit: false,
+            quit_asked: false,
             deferred_commands: Vec::new(),
             native_menu: None,
             menu_input: Vec::new(),
@@ -779,7 +781,10 @@ impl PdfCraftApp {
                 #[cfg(target_arch = "wasm32")]
                 OsEvent::Open(_) | OsEvent::Combine(_) => {}
                 // Like closing the window: `guard_quit` asks about unsaved changes.
-                OsEvent::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                OsEvent::Quit => {
+                    self.quit_asked = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
             }
         }
         self.present_portfolios();

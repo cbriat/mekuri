@@ -31,6 +31,8 @@ impl PdfCraftApp {
                     && !self.combine_tab.open
                     && let Some(ctx) = &self.ctx
                 {
+                    // The last tab moved to another window: this one has nothing left to show.
+                    self.quit_asked = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }

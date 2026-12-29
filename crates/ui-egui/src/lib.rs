@@ -497,6 +497,9 @@ pub struct PdfCraftApp {
     quit_session: Option<last_session::LastSession>,
     /// Preferences: reload a document when its file changes on disk (#431).
     pub reload_changed_files: bool,
+    /// Preferences: the window's close button (red on macOS) minimizes the window to the Dock or
+    /// taskbar and keeps the app running. Quit (⌘Q, the menus, the Dock) still quits.
+    pub close_button_minimizes: bool,
     /// Preferences: ask for a newer release when the desktop app starts (#5737). Off, the app
     /// asks only from Help ▸ Check for updates.
     pub update_check_at_start: bool,
@@ -825,6 +828,9 @@ pub struct PdfCraftApp {
     recovered_paths: std::collections::HashSet<DocId>,
     last_autosave: Option<web_time::Instant>,
     allow_quit: bool,
+    /// The window's close was asked for by Quit (a menu, the Dock, logging out) rather than by
+    /// the close button: [`PdfCraftApp::close_button_minimizes`] doesn't hold it back.
+    quit_asked: bool,
     /// Shortcuts pressed while a text field had the keyboard, run on the next frame (see
     /// `registry_shortcuts`).
     deferred_commands: Vec<(&'static str, Option<DocId>)>,

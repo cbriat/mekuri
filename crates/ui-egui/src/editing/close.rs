@@ -260,7 +260,13 @@ impl PdfCraftApp {
         if !ctx.input(|i| i.viewport().close_requested()) {
             return;
         }
-        if !self.allow_quit && self.hold_for_any_ocr_review() {
+        let quit_asked = std::mem::take(&mut self.quit_asked);
+        if !self.allow_quit && !quit_asked && self.close_button_minimizes {
+            // The close button: the window goes to the Dock (taskbar) and the app keeps running,
+            // with its documents, unsaved or not, as they were.
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        } else if !self.allow_quit && self.hold_for_any_ocr_review() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         } else if !self.allow_quit && self.first_dirty().is_some() {
             // `first_dirty` counts text typed into a field as an unsaved change.

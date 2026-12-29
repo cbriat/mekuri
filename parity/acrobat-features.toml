@@ -709,6 +709,18 @@ evidence = ["crates/ui-egui/tests/it/editing.rs::the_last_session_reopens_its_fi
 notes = "Desktop, off by default (Preferences ▸ Documents and view, #442): the files open when PdfCraft last closed reopen at the page each showed, with the same tab in front; files named on the command line open after them, in front; files that are gone, and documents the Recovery dialog offers, are skipped. Quitting with unsaved changes still remembers every tab. Zoom and page display come back through core.restore-last-view (#1767); not yet the scroll position within the page (#418); only the first encrypted file asks for its password (later ones stay closed), and a file opened after it dismisses that prompt; a save that fails partway through a quit can leave the remembered list from that quit; never-saved documents and the web build have no paths to reopen."
 
 [[feature]]
+id = "core.close-button-minimizes"
+title = "Close button keeps the app running in the Dock"
+area = "A"
+tier = "P2"
+milestone = "M3"
+status = "shipped"
+commands = []
+tools = []
+evidence = ["crates/ui-egui/tests/it/editing.rs::the_close_button_can_minimize_the_window_while_quit_still_quits"]
+notes = "Desktop, on by default on macOS and off elsewhere (Preferences ▸ General: Closing the window keeps Mekuri running). The window's close button, ⌘W with no tab open and the drawn close button minimize the window to the Dock or taskbar; documents stay open, unsaved changes included, and nothing is asked. Quit (⌘Q, the app and File menus, the Dock menu, logging out, an agent's ui.quit) still quits and asks about unsaved changes. A window whose last tab moved to another window still closes. Each window is its own process, so each one minimizes on its own."
+
+[[feature]]
 id = "core.restore-last-view"
 title = "Restore last view settings when reopening documents"
 area = "A"

@@ -637,6 +637,7 @@ impl PdfCraftApp {
             .id(egui::Id::unique("pdfcraft-menu-bar"))
             .shrink_to_fit(fit)
             .show(ui);
+        self.note_menu_quit(&ctx);
         for command in chosen {
             self.run_menu_command(&ctx, &command);
         }
@@ -658,8 +659,18 @@ impl PdfCraftApp {
         let gate = self.menu_gate(ctx);
         let Some(native) = self.native_menu.as_mut() else { return };
         native.set_gate(gate);
-        for command in native.take_clicks(ctx) {
+        let clicks = native.take_clicks(ctx);
+        self.note_menu_quit(ctx);
+        for command in clicks {
             self.run_menu_command(ctx, &command);
+        }
+    }
+
+    /// Both menu bars run Quit themselves, by asking the window to close: remember that it was
+    /// Quit, so the close isn't taken for the close button's.
+    fn note_menu_quit(&mut self, ctx: &egui::Context) {
+        if ctx.viewport(|v| v.commands.contains(&egui::ViewportCommand::Close)) {
+            self.quit_asked = true;
         }
     }
 

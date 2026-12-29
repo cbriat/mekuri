@@ -835,6 +835,42 @@ fn a_save_prompt_opened_in_the_background_asks_for_attention_until_the_user_retu
     assert!(attention_over(&mut h, 3).is_empty());
 }
 
+/// With "Closing the window keeps Mekuri running" on, the close button puts the window in the Dock
+/// and keeps everything, unsaved changes too, without asking; Quit from the Dock still quits, so it
+/// asks about the unsaved changes.
+#[test]
+fn the_close_button_can_minimize_the_window_while_quit_still_quits() {
+    use pdfcraft_ui_egui::OsEvent;
+    use std::{cell::RefCell, rc::Rc};
+    let queue: Rc<RefCell<Vec<OsEvent>>> = Rc::default();
+    let q = Rc::clone(&queue);
+    let mut h = harness(2, move |app| {
+        app.close_button_minimizes = true;
+        app.os_events = Some(Box::new(move || q.borrow_mut().drain(..).collect()));
+    });
+    h.state_mut().views[0].select_pages(&[0]);
+    h.state_mut().apply_edit(pdfcraft_engine::Edit::RotatePages { pages: vec![0], degrees: 90 });
+    let sent = |h: &Harness<'static, PdfCraftApp>| -> Vec<egui::ViewportCommand> {
+        h.output().viewport_output.values().flat_map(|v| v.commands.clone()).collect()
+    };
+    close_window(&mut h);
+    h.step();
+    let commands = sent(&h);
+    assert!(commands.contains(&egui::ViewportCommand::Minimized(true)), "{commands:?}");
+    assert!(commands.contains(&egui::ViewportCommand::CancelClose), "the app keeps running: {commands:?}");
+    h.step();
+    assert!(h.state().close_request.is_none(), "nothing is asked");
+    assert_eq!(h.state().views.len(), 1, "the document stays open");
+    // Quit in the Dock menu asks the window to close, which then asks about the changes.
+    queue.borrow_mut().push(OsEvent::Quit);
+    h.step();
+    assert!(sent(&h).contains(&egui::ViewportCommand::Close));
+    close_window(&mut h);
+    h.step();
+    assert!(!sent(&h).contains(&egui::ViewportCommand::Minimized(true)), "Quit doesn't minimize");
+    assert_eq!(h.state().close_request, Some(CloseRequest::Quit));
+}
+
 /// PDFs written to a fresh temp folder, removed when the test ends.
 struct TempPdfs(std::path::PathBuf);
 
