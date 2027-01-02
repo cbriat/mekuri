@@ -101,6 +101,7 @@ impl PdfCraftApp {
             "last_session": self.reopen_last_session.then(|| self.session_to_save()),
             "reload_changed_files": self.reload_changed_files,
             "close_button_minimizes": self.close_button_minimizes,
+            "presentation_transitions": self.presentation_transitions.to_json(),
             "system_title_bar": self.system_title_bar,
             "pinned_folders": self.pinned.folders,
             "pinned_folders_collapsed": self.pinned.collapsed,
@@ -302,6 +303,7 @@ impl PdfCraftApp {
         if let Some(on) = v["close_button_minimizes"].as_bool() {
             self.close_button_minimizes = on;
         }
+        self.presentation_transitions = crate::canvas::TransitionPrefs::from_json(&v["presentation_transitions"]);
         if let Some(on) = v["update_check_at_start"].as_bool() {
             self.update_check_at_start = on;
         }

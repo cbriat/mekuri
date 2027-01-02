@@ -5069,6 +5069,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "page-transitions"
+version = "0.1.0"
+source = "git+https://github.com/cbriat/page-transitions?rev=c122cdff1856470d70c69c153d8d3b953d43a663#c122cdff1856470d70c69c153d8d3b953d43a663"
+dependencies = [
+ "egui",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5682,6 +5690,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "page-transitions",
  "pdfcraft-content",
  "pdfcraft-cos",
  "pdfcraft-engine",

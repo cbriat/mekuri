@@ -161,6 +161,7 @@ impl PdfCraftApp {
             quit_session: None,
             reload_changed_files: true,
             close_button_minimizes: false,
+            presentation_transitions: Default::default(),
             update_check_at_start: true,
             show_secured_notice: true,
             text_links: true,

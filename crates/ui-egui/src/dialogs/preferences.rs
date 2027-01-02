@@ -848,6 +848,7 @@ fn card_documents_and_view(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens,
     ctx.label_secondary(ui, tl!("Turn off to keep the page display, such as continuous scrolling, in full screen."), t);
     ctx.checkbox(ui, &mut app.full_screen_escape_exits, tl!("Esc leaves full screen"), t);
     ctx.label_secondary(ui, tl!("Turn off so that only Ctrl+L (⌘L on macOS) leaves full screen, as for a kiosk display."), t);
+    presenting(ui, app, t, ctx);
     ui.add_space(6.0);
 
     let mut fit_changed = false;
@@ -910,6 +911,50 @@ fn card_documents_and_view(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens,
 }
 
 /// The scroll speed and the middle button's direction, in Card 3.
+/// Presenting: the transition between pages in full screen and on the presenter's slides screen.
+fn presenting(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut PrefSearchContext) {
+    use page_transitions::{PRESETS, Speed};
+    ui.add_space(6.0);
+    let prefs = &mut app.presentation_transitions;
+    ui.horizontal(|ui| {
+        let label = ctx.label_primary(ui, tl!("Transition between pages"), t);
+        let current = PRESETS.iter().find(|p| p.id == prefs.effect).map_or(PRESETS[0].label, |p| p.label);
+        craft_ui::ComboBox::from_id_salt("presentation-transition")
+            .selected_text(tl!(current))
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                for p in PRESETS {
+                    if ui.selectable_label(prefs.effect == p.id, tl!(p.label)).clicked() {
+                        prefs.effect = p.id;
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    });
+    if prefs.effect != "none" {
+        ui.horizontal(|ui| {
+            ctx.label_primary(ui, tl!("Speed"), t);
+            let options: Vec<(Speed, &str)> = Speed::ALL.iter().map(|s| (*s, tl!(s.label()))).collect();
+            ctx.pill_choice(ui, t, &mut prefs.speed, &options);
+        });
+    }
+    ctx.label_secondary(
+        ui,
+        tl!("Plays in full screen and on the presenter's slides screen, mirrored when going back. Off when Animation effects are off."),
+        t,
+    );
+    ctx.checkbox(ui, &mut prefs.document, tl!("Play the transitions the document sets"), t);
+    ctx.label_secondary(
+        ui,
+        tl!("Such as LaTeX Beamer's \\transfade, or those set with the Page transitions tool in Organize. They take the place of the one above."),
+        t,
+    );
+    ctx.checkbox(ui, &mut prefs.steps_at_once, tl!("Change at once between the steps of a slide"), t);
+    ctx.label_secondary(ui, tl!("Pages next to each other with the same page number, as LaTeX Beamer's overlays (\\pause) make."), t);
+}
+
 fn scrolling(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, ctx: &mut PrefSearchContext) {
     ui.horizontal(|ui| {
         ctx.label_primary(ui, tl!("Scroll speed (mouse wheel and arrow keys)"), t);

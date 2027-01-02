@@ -3310,6 +3310,70 @@ fn presenting_pdf(pdf: &'static [u8], options: &'static [(&'static str, &'static
     h
 }
 
+/// The transition chosen for presenting plays between pages that set none of their own: a page
+/// turn draws its leaf, the page's raster stretched between corners that aren't a rectangle.
+#[test]
+fn full_screen_plays_the_transition_chosen_for_presenting() {
+    let mut h = presenting(&[
+        ("presentation_transition", "page-turn"),
+        ("presentation_document_transitions", "false"),
+        ("presentation_transition_speed", "slow"),
+    ]);
+    h.key_press(Key::ArrowRight);
+    h.run_steps(1);
+    assert_eq!(h.state().views[0].current, 1);
+    assert!(h.state().views[0].presenting_a_transition(), "page 2 comes in with a page turn");
+    let leaf = |h: &Harness<'static, PdfCraftApp>| {
+        h.output()
+            .shapes
+            .iter()
+            .any(|c| matches!(&c.shape, egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() && m.vertices.len() > 4))
+    };
+    let mut steps = 0;
+    while !leaf(&h) && steps < 300 {
+        h.run_steps(1);
+        steps += 1;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(leaf(&h), "the turning leaf is painted ({steps} frames)");
+    // 1.2 seconds at 0.1 a frame.
+    for _ in 0..40 {
+        h.run_steps(1);
+    }
+    assert!(!h.state().views[0].presenting_a_transition(), "and it ends");
+    assert!(h.state_mut().set_option("presentation_transition", "swirl").is_err(), "an unknown one is refused");
+}
+
+/// Preferences ▸ Documents and view offers the transitions for presenting, and the choice is kept
+/// with the settings.
+#[test]
+fn the_transition_for_presenting_is_chosen_in_preferences() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app
+    });
+    h.run_steps(2);
+    h.state_mut().set_option("dialog", "preferences").unwrap();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Transition between pages").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Transition between pages").click();
+    h.run_steps(2);
+    h.get_by_label("Page turn").click_accesskit();
+    h.run_steps(2);
+    assert_eq!(h.state().presentation_transitions.effect, "page-turn");
+    // "Slow" is also a scrolling speed: the one just below the transition list.
+    let under = h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Transition between pages").rect().max.y;
+    let slow = h.query_all_by_label("Slow").filter(|n| n.rect().min.y > under).min_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
+    slow.expect("the speed follows the chosen transition").click();
+    h.run_steps(2);
+    let saved = h.state().persist();
+    let mut again = PdfCraftApp::new();
+    again.restore(&saved);
+    assert_eq!((again.presentation_transitions.effect, again.presentation_transitions.speed), ("page-turn", page_transitions::Speed::Slow));
+}
+
 /// Run frames until the renderer has nothing left to deliver (bounded, in real time: the
 /// renderer's threads do not follow the harness clock).
 fn settle(h: &mut Harness<'static, PdfCraftApp>) {

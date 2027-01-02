@@ -35,6 +35,7 @@ pub(super) mod page_keys;
 pub(super) mod page_pointer;
 pub(super) mod page_router;
 mod presenter;
+pub use presenter::TransitionPrefs;
 pub(crate) mod rulers;
 pub mod scroll_speed;
 mod selection;
@@ -1415,6 +1416,8 @@ struct PageEnv<'a> {
     info: &'a DocInfo,
     /// The Animation effects preference as it applies now (full screen's transitions follow it).
     animates: bool,
+    /// The transition between pages that set none, when presenting.
+    transitions: presenter::TransitionPrefs,
     initials: &'a Option<crate::fill_sign::SavedSig>,
     key_scroll: f32,
     key_side: f32,
@@ -2066,7 +2069,8 @@ fn draw_pages(
     let mut hide_pointer = false;
     if view.presentation.is_some() {
         let now = ui.input(|i| i.time);
-        hide_pointer = presenter::frame(view, info, painter, ui.ctx(), now, animates, pointer);
+        let play = presenter::Playback { animates, prefs: env.transitions };
+        hide_pointer = presenter::frame(view, info, painter, ui.ctx(), now, play, pointer);
     }
     // Read before the claims are spent below, and before the pointer hides, which claims the top layer.
     let on_object = view.cursor.over_object(tool);
@@ -3470,6 +3474,7 @@ fn pages_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         added: &added,
         allowed,
         animates,
+        transitions: app.presentation_transitions,
         author: &author,
         auto_delta,
         avail,

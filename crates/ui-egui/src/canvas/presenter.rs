@@ -2,6 +2,11 @@
 //! plays when the page comes into view, a page with a display time (`/Dur`) advances by itself,
 //! and the pointer hides while it stays still.
 //!
+//! A page without a transition of its own plays the one chosen for presenting
+//! ([`TransitionPrefs`]: fade, slide, page turn…, mirrored for a step back), except between the
+//! steps of one slide (LaTeX Beamer's overlays: neighbouring pages with the same page label).
+//! The geometry is the `page-transitions` crate's, shared with DeckTeX.
+//!
 //! Transitions play in single-page view without view rotation, from the outgoing page's raster
 //! to the incoming one's once it has rendered; spreads, a rotated view and animations turned off
 //! (the Animation effects preference, which by default follows the system's request for no
@@ -11,8 +16,9 @@
 //! The file's numbers are bounded: a transition plays for at most `MAX_TRANSITION` seconds, and a
 //! display time waits at most `MAX_DISPLAY`.
 
-use egui::{Color32, CornerRadius, Painter, Pos2, Rect, TextureHandle, pos2};
-use pdfcraft_render::transition::{self, Effect, Piece};
+use egui::{Painter, Pos2, Rect, TextureHandle};
+use page_transitions::paint::Placed;
+use page_transitions::{Ease, Effect, PRESETS, Speed};
 use pdfcraft_render::{DocInfo, PageTransition};
 
 use super::{DocView, PageLayout};
@@ -24,6 +30,56 @@ pub(crate) const HIDE_POINTER_AFTER: f64 = 3.0;
 /// write).
 const MAX_TRANSITION: f64 = 10.0;
 const MAX_DISPLAY: f64 = 24.0 * 3600.0;
+
+/// Preferences ▸ Documents and view ▸ Presenting: the transition between pages that set none
+/// themselves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransitionPrefs {
+    /// A [`PRESETS`] id; "none" changes pages at once.
+    pub effect: &'static str,
+    pub speed: Speed,
+    /// Play the transitions the document sets (`/Trans`), which then win over `effect`.
+    pub document: bool,
+    /// Change at once between the steps of one slide: neighbouring pages with the same label.
+    pub steps_at_once: bool,
+}
+
+impl Default for TransitionPrefs {
+    fn default() -> Self {
+        Self { effect: "none", speed: Speed::Normal, document: true, steps_at_once: true }
+    }
+}
+
+impl TransitionPrefs {
+    /// The preset `id` names, as the [`PRESETS`] entry's own string; an unknown id is "none".
+    pub fn preset_id(id: &str) -> &'static str {
+        PRESETS.iter().find(|p| p.id == id).map_or("none", |p| p.id)
+    }
+
+    pub fn to_json(self) -> serde_json::Value {
+        serde_json::json!({ "effect": self.effect, "speed": self.speed.id(), "document": self.document, "steps_at_once": self.steps_at_once })
+    }
+
+    /// Settings written by [`TransitionPrefs::to_json`]; what is missing or malformed keeps its
+    /// default.
+    pub fn from_json(v: &serde_json::Value) -> Self {
+        let d = Self::default();
+        Self {
+            effect: v["effect"].as_str().map_or(d.effect, Self::preset_id),
+            speed: v["speed"].as_str().and_then(Speed::from_id).unwrap_or(d.speed),
+            document: v["document"].as_bool().unwrap_or(d.document),
+            steps_at_once: v["steps_at_once"].as_bool().unwrap_or(d.steps_at_once),
+        }
+    }
+}
+
+/// How full screen plays transitions now: the Animation effects preference as it applies, and the
+/// presenting preferences.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Playback {
+    pub animates: bool,
+    pub prefs: TransitionPrefs,
+}
 
 /// What full screen remembers between frames.
 #[derive(Default)]
@@ -43,6 +99,7 @@ struct Turn {
     to_page: usize,
     effect: Effect,
     seconds: f64,
+    ease: Ease,
     /// When the incoming page's raster arrived and the transition began.
     started: Option<f64>,
 }
@@ -59,6 +116,12 @@ impl Presenter {
     pub(crate) fn settled_on(&self, page: usize) -> bool {
         self.shown.is_some_and(|(p, _)| p == page)
     }
+
+    /// The effect of the transition under way.
+    #[cfg(test)]
+    pub(crate) fn playing(&self) -> Option<Effect> {
+        self.turn.as_ref().map(|t| t.effect)
+    }
 }
 
 /// The transition and display time of page `page` (0-based), if it has either.
@@ -74,6 +137,28 @@ fn effect_of(t: &PageTransition) -> Option<(Effect, f64)> {
     (effect != Effect::Replace && seconds.is_finite() && seconds > 0.0).then(|| (effect, seconds.min(MAX_TRANSITION)))
 }
 
+/// The transition into page `to` from page `from`: the page's own when it sets one and the
+/// document's transitions are played, else none between the steps of one slide (when asked),
+/// else the one chosen for presenting, mirrored for a step back.
+fn chosen(info: &DocInfo, prefs: &TransitionPrefs, from: usize, to: usize) -> Option<(Effect, f64)> {
+    if prefs.document
+        && let Some(own) = entry(info, to).filter(|t| t.style.is_some())
+    {
+        return effect_of(own);
+    }
+    if prefs.steps_at_once && same_slide(info, from, to) {
+        return None;
+    }
+    Effect::preset(prefs.effect, to >= from).map(|e| (e, prefs.speed.seconds()))
+}
+
+/// Whether neighbouring pages `a` and `b` are steps of one slide: Beamer gives every overlay of a
+/// frame the frame's number as its page label.
+fn same_slide(info: &DocInfo, a: usize, b: usize) -> bool {
+    let label = |i: usize| info.pages.get(i).map(|p| p.label.as_str()).filter(|l| !l.is_empty());
+    a.abs_diff(b) == 1 && label(a).is_some() && label(a) == label(b)
+}
+
 /// `rect` with the aspect ratio of a `w` by `h` page, as large as fits in `within` and centred
 /// there.
 fn fitted(w: f32, h: f32, within: Rect) -> Rect {
@@ -85,41 +170,18 @@ fn fitted(w: f32, h: f32, within: Rect) -> Rect {
     Rect::from_center_size(within.center(), egui::vec2(w * k, h * k))
 }
 
-/// Where a piece of a page goes on screen and which part of its raster it shows: `dst` in `page`
-/// (screen), `src` as texture coordinates, and its tint. `None` for a piece with nothing to show.
-pub(crate) fn piece_on_screen(page: Rect, p: &Piece) -> Option<(Rect, Rect, Color32)> {
-    let alpha = if p.alpha.is_finite() { p.alpha.clamp(0.0, 1.0) } else { 0.0 };
-    let at = |f: [f32; 4]| {
-        let f = f.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 });
-        (pos2(f[0], f[1]), pos2(f[2], f[3]))
-    };
-    let (d0, d1) = at(p.dst);
-    let (s0, s1) = at(p.src);
-    let dst = Rect::from_min_max(page.lerp_inside(d0.to_vec2()), page.lerp_inside(d1.to_vec2()));
-    let uv = Rect::from_min_max(s0, s1);
-    (alpha > 0.0 && dst.width() > 0.0 && dst.height() > 0.0).then(|| (dst, uv, Color32::WHITE.gamma_multiply(alpha)))
-}
-
-fn paint(painter: &Painter, tex: &TextureHandle, page: Rect, pieces: &[Piece]) {
-    for p in pieces {
-        if let Some((dst, uv, tint)) = piece_on_screen(page, p) {
-            painter.image(tex.id(), dst, uv, tint);
-        }
-    }
-}
-
 /// One frame of full screen for `view`, after its pages were drawn: start, paint or finish the
 /// current page's transition, and advance a page whose display time is up. Returns whether the
 /// pointer has been still long enough to hide: the caller hides it once the page has chosen its
 /// cursor, which would otherwise show it again over a link. `animates` is the Animation effects
-/// preference as it applies now.
+/// preference as it applies now, with the presenting preferences.
 pub(super) fn frame(
     view: &mut DocView,
     info: &DocInfo,
     painter: &Painter,
     ctx: &egui::Context,
     now: f64,
-    animates: bool,
+    play: Playback,
     pointer: Option<Pos2>,
 ) -> bool {
     let page = view.current;
@@ -129,11 +191,11 @@ pub(super) fn frame(
         // A new page: play its transition from the page before, when there is one to play.
         // Not while scrolling: full screen that keeps a continuous display (Fill screen off,
         // #4273) moves between pages by scrolling, with no page to turn from.
-        let plays = animates && view.layout == PageLayout::Single && !view.continuous && view.rotation == 0;
+        let plays = play.animates && view.layout == PageLayout::Single && !view.continuous && view.rotation == 0;
         let turn = showing.or(arriving).filter(|_| plays).and_then(|from_page| {
-            let (effect, seconds) = entry(info, page).and_then(effect_of)?;
+            let (effect, seconds) = chosen(info, &play.prefs, from_page, page)?;
             let from = view.pages.get(&from_page)?.tex.clone();
-            Some(Turn { from_page, from, to_page: page, effect, seconds, started: None })
+            Some(Turn { from_page, from, to_page: page, effect, seconds, ease: effect.ease(), started: None })
         });
         // Its display time starts once the page is on screen, not while it still says Rendering…
         // (or at once for a page the renderer can't draw, which never will be). In two-page view
@@ -162,7 +224,7 @@ pub(super) fn frame(
                 let t = match (&incoming, turn.started) {
                     // Hold the outgoing page until the incoming one has rendered.
                     (None, _) => 0.0,
-                    (Some(_), Some(start)) => ((now - start) / turn.seconds) as f32,
+                    (Some(_), Some(start)) => page_transitions::progress(now - start, turn.seconds, turn.ease),
                     (Some(_), None) => {
                         turn.started = Some(now);
                         0.0
@@ -172,11 +234,11 @@ pub(super) fn frame(
                     view.presenter.turn = None;
                     view.presenter.shown = Some((page, now));
                 } else {
-                    let f = transition::frame(&turn.effect, t);
-                    painter.rect_filled(from_rect.union(to_rect), CornerRadius::ZERO, Color32::BLACK);
-                    paint(painter, &turn.from, from_rect, &f.outgoing);
-                    if let Some(tex) = &incoming {
-                        paint(painter, tex, to_rect, &f.incoming);
+                    let f = page_transitions::frame(&turn.effect, t);
+                    let outgoing = Placed { texture: turn.from.id(), rect: from_rect };
+                    let arrived = incoming.as_ref().map(|tex| Placed { texture: tex.id(), rect: to_rect });
+                    page_transitions::paint::paint(painter, &f, Some(outgoing), arrived);
+                    if incoming.is_some() {
                         ctx.request_repaint();
                     } else {
                         // Nothing moves until the page arrives, and the render cache wakes the window
@@ -224,36 +286,7 @@ pub(super) fn frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn page() -> Rect {
-        Rect::from_min_size(pos2(100.0, 50.0), egui::vec2(200.0, 400.0))
-    }
-
-    #[test]
-    fn a_piece_maps_page_fractions_to_the_screen_and_its_raster() {
-        let p = Piece { src: [0.0, 0.0, 0.5, 1.0], dst: [0.5, 0.0, 1.0, 1.0], alpha: 1.0 };
-        let (dst, uv, tint) = piece_on_screen(page(), &p).unwrap();
-        assert_eq!(dst, Rect::from_min_max(pos2(200.0, 50.0), pos2(300.0, 450.0)));
-        assert_eq!(uv, Rect::from_min_max(pos2(0.0, 0.0), pos2(0.5, 1.0)));
-        assert_eq!(tint, Color32::WHITE);
-        let faded = piece_on_screen(page(), &Piece { alpha: 0.5, ..p }).unwrap().2;
-        assert!(faded.a() > 0 && faded.a() < 255, "half transparent: {faded:?}");
-    }
-
-    #[test]
-    fn hostile_pieces_paint_nothing_or_stay_on_the_page() {
-        for p in [
-            Piece { src: [0.0; 4], dst: [0.2, 0.2, 0.2, 0.9], alpha: 1.0 },
-            Piece { src: [0.0, 0.0, 1.0, 1.0], dst: [0.0, 0.0, 1.0, 1.0], alpha: 0.0 },
-            Piece { src: [0.0, 0.0, 1.0, 1.0], dst: [0.0, 0.0, 1.0, 1.0], alpha: f32::NAN },
-        ] {
-            assert!(piece_on_screen(page(), &p).is_none(), "{p:?}");
-        }
-        let (dst, uv, _) =
-            piece_on_screen(page(), &Piece { src: [f32::NAN, -3.0, 9.0, f32::INFINITY], dst: [-1.0, f32::NAN, 2.0, 1.5], alpha: 1.0 }).unwrap();
-        assert!(page().contains_rect(dst), "{dst:?}");
-        assert!(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)).contains_rect(uv), "{uv:?}");
-    }
+    use egui::pos2;
 
     #[test]
     fn only_a_visible_effect_with_a_length_plays() {

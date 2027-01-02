@@ -18,7 +18,6 @@ mod reading;
 mod structure;
 mod system_font;
 pub mod text;
-pub mod transition;
 
 pub use djvu::{bundle_indirect as bundle_indirect_djvu, is_djvu};
 pub use inspect::{

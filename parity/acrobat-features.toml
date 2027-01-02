@@ -1145,6 +1145,18 @@ evidence = ["crates/ui-egui/tests/it/commands.rs::full_screen_toggles_by_shortcu
 notes = "Acrobat's Full Screen Mode (#1459): the page on black and nothing else, one page at a time fitted to the screen (one spread when two-page view was on, #1353), from the current page; a click, Space, Enter, \u2192 or Page Down go forward, a shift-click, a right-click (no context menu in full screen), Shift+Enter, Backspace, \u2190 or Page Up back, Home/End to the ends; Esc or \u2318L bring the display from before back at the page reached. Links still open on click. The pointer hides after three still seconds. Transitions and display times: view.full-screen-presentation. Missing: loop after the last page, and full-screen preferences such as the background colour"
 
 [[feature]]
+id = "view.presentation-transitions"
+title = "Transitions between pages when presenting"
+area = "B"
+tier = "P2"
+milestone = "M12"
+status = "shipped"
+commands = ["view.full_screen"]
+tools = []
+evidence = ["crates/ui-egui/tests/it/view.rs::full_screen_plays_the_transition_chosen_for_presenting", "crates/ui-egui/tests/it/view.rs::the_transition_for_presenting_is_chosen_in_preferences", "crates/ui-egui/src/canvas/tests.rs::the_chosen_transition_plays_where_a_page_sets_none", "crates/ui-egui/src/canvas/tests.rs::a_pages_own_transition_and_a_slides_steps_come_first", "crates/ui-egui/src/canvas/tests.rs::presenting_preferences_read_back_what_was_saved"]
+notes = "Preferences > Documents and view > Presenting (and the presentation_transition, presentation_transition_speed, presentation_document_transitions and presentation_steps_at_once options): a transition for pages that set none, in full screen and on the presenter's slides screen: none (the default), fade, fade through black, slide, cover, uncover, zoom, page turn (a book's leaf over a spine down the middle, with its shadow), flip or cube, at a fast, normal or slow speed, easing in and out, mirrored for a step back. A page's own /Trans wins unless the document's transitions are turned off; neighbouring pages with the same page label (LaTeX Beamer's overlays) change at once unless asked. The geometry is the page-transitions crate (github.com/cbriat/page-transitions), shared with DeckTeX. Single-page view only, like /Trans; the presenter's console changes at once. Not yet: a transition per page beyond the PDF styles (they can't be written in the file), or a preview in Preferences."
+
+[[feature]]
 id = "view.full-screen-presentation"
 title = "Full-screen presentation options (auto-advance, loop, click to advance)"
 area = "B"
@@ -1153,8 +1165,8 @@ milestone = "M12"
 status = "partial"
 commands = ["view.full_screen"]
 tools = []
-evidence = ["crates/ui-egui/tests/it/view.rs::full_screen_shows_one_fitted_page_and_clicks_turn_it", "crates/ui-egui/tests/it/view.rs::full_screen_plays_a_page_transition_and_honours_the_display_time", "crates/ui-egui/tests/it/view.rs::full_screen_turns_at_once_without_animations_or_in_spreads", "crates/ui-egui/tests/it/view.rs::full_screen_hides_a_still_pointer"]
-notes = "Click to advance (and shift-click back) ships with view.full-screen. A page's /Trans plays when it comes into view (ISO 32000-2 \u00a712.4.4, Table 164; single-page view, no view rotation; the outgoing page is held until the incoming one has rendered; the Animation effects preference turns them off), a page's /Dur advances to the next page once it is up (not past the last), and the pointer hides after three still seconds. Not done: full-screen preferences that override the document (advance every N seconds, loop after the last page, a default transition, ignoring the document's transitions, the pointer setting), and transitions between two-page spreads"
+evidence = ["crates/ui-egui/tests/it/view.rs::full_screen_shows_one_fitted_page_and_clicks_turn_it", "crates/ui-egui/tests/it/view.rs::full_screen_plays_a_page_transition_and_honours_the_display_time", "crates/ui-egui/tests/it/view.rs::full_screen_turns_at_once_without_animations_or_in_spreads", "crates/ui-egui/tests/it/view.rs::full_screen_hides_a_still_pointer", "crates/ui-egui/tests/it/view.rs::full_screen_plays_the_transition_chosen_for_presenting"]
+notes = "Click to advance (and shift-click back) ships with view.full-screen. A page's /Trans plays when it comes into view (ISO 32000-2 \u00a712.4.4, Table 164; single-page view, no view rotation; the outgoing page is held until the incoming one has rendered; the Animation effects preference turns them off), a page's /Dur advances to the next page once it is up (not past the last), and the pointer hides after three still seconds. A default transition and ignoring the document's transitions ship as view.presentation-transitions. Not done: full-screen preferences that override the document (advance every N seconds, loop after the last page, the pointer setting), and transitions between two-page spreads"
 
 [[feature]]
 id = "view.reflow"

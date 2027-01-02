@@ -86,6 +86,26 @@ impl PdfCraftApp {
             ("invert_middle_drag", _) => {
                 self.invert_middle_drag = value.parse::<bool>().map_err(|_| "invert_middle_drag must be true or false")?;
             }
+            // Presenting: the transition between pages that set none (Preferences ▸ Documents and view).
+            ("presentation_transition", _) => {
+                let ids: Vec<&str> = page_transitions::PRESETS.iter().map(|p| p.id).collect();
+                if !ids.contains(&value) {
+                    return Err(format!("presentation_transition must be one of {}", ids.join(", ")));
+                }
+                self.presentation_transitions.effect = crate::canvas::TransitionPrefs::preset_id(value);
+            }
+            ("presentation_transition_speed", _) => {
+                self.presentation_transitions.speed =
+                    page_transitions::Speed::from_id(value).ok_or("presentation_transition_speed must be fast, normal, or slow")?;
+            }
+            ("presentation_document_transitions", _) => {
+                self.presentation_transitions.document =
+                    value.parse::<bool>().map_err(|_| "presentation_document_transitions must be true or false")?;
+            }
+            ("presentation_steps_at_once", _) => {
+                self.presentation_transitions.steps_at_once =
+                    value.parse::<bool>().map_err(|_| "presentation_steps_at_once must be true or false")?;
+            }
             ("animation_effects", _) => {
                 self.animation_effects = motion::AnimationEffects::parse(value).ok_or("animation_effects must be system, on, or off")?;
             }

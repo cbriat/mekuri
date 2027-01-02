@@ -497,6 +497,9 @@ pub struct PdfCraftApp {
     quit_session: Option<last_session::LastSession>,
     /// Preferences: reload a document when its file changes on disk (#431).
     pub reload_changed_files: bool,
+    /// Preferences ▸ Documents and view ▸ Presenting: the transition between pages in full screen
+    /// and on the presenter's slides screen.
+    pub presentation_transitions: canvas::TransitionPrefs,
     /// Preferences: the window's close button (red on macOS) minimizes the window to the Dock or
     /// taskbar and keeps the app running. Quit (⌘Q, the menus, the Dock) still quits.
     pub close_button_minimizes: bool,

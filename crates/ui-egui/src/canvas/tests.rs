@@ -2960,9 +2960,14 @@ fn presenter_frame(ctx: &egui::Context, v: &mut DocView, info: &DocInfo, now: f6
 /// [`presenter_frame`] with the Animation effects preference as given (`false` also when the
 /// system asks for no animations).
 fn presenter_frame_animating(ctx: &egui::Context, v: &mut DocView, info: &DocInfo, now: f64, animates: bool) -> bool {
+    presenter_frame_playing(ctx, v, info, now, presenter::Playback { animates, prefs: presenter::TransitionPrefs::default() })
+}
+
+/// [`presenter_frame`] with the presenting preferences as given.
+fn presenter_frame_playing(ctx: &egui::Context, v: &mut DocView, info: &DocInfo, now: f64, play: presenter::Playback) -> bool {
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
         let painter = ui.ctx().layer_painter(egui::LayerId::background());
-        presenter::frame(v, info, &painter, ui.ctx(), now, animates, None);
+        presenter::frame(v, info, &painter, ui.ctx(), now, play, None);
     });
     // No renderer here to upload textures: drop the frame's texture changes.
     out.textures_delta.clear();
@@ -3273,6 +3278,81 @@ fn full_screen_that_keeps_scrolling_plays_no_transition() {
     turn_to(&ctx, &mut v, 1);
     presenter_frame(&ctx, &mut v, &info, 0.1);
     assert!(!v.presenting_a_transition(), "no Wipe over a scrolling display");
+}
+
+/// The transition chosen for presenting plays between pages that set none, mirrored for a step
+/// back, and is gone with "none" or with animations off.
+#[test]
+fn the_chosen_transition_plays_where_a_page_sets_none() {
+    use page_transitions::Effect;
+    let ctx = egui::Context::default();
+    let turn = presenter::TransitionPrefs { effect: "page-turn", ..Default::default() };
+    let play = |prefs| presenter::Playback { animates: true, prefs };
+    let (mut v, info) = presenting_view(3, Vec::new(), &ctx);
+    presenter_frame_playing(&ctx, &mut v, &info, 0.0, play(turn));
+    turn_to(&ctx, &mut v, 1);
+    presenter_frame_playing(&ctx, &mut v, &info, 0.1, play(turn));
+    assert_eq!(v.presenter.playing(), Some(Effect::PageTurn { forward: true }));
+    // Over after its time: the page is settled.
+    presenter_frame_playing(&ctx, &mut v, &info, 0.2, play(turn));
+    presenter_frame_playing(&ctx, &mut v, &info, 5.0, play(turn));
+    assert!(!v.presenting_a_transition());
+    turn_to(&ctx, &mut v, 0);
+    presenter_frame_playing(&ctx, &mut v, &info, 5.1, play(turn));
+    assert_eq!(v.presenter.playing(), Some(Effect::PageTurn { forward: false }), "back: the mirror image");
+    presenter_frame_playing(&ctx, &mut v, &info, 9.0, play(turn));
+    turn_to(&ctx, &mut v, 1);
+    presenter_frame_playing(&ctx, &mut v, &info, 9.1, play(presenter::TransitionPrefs::default()));
+    assert!(!v.presenting_a_transition(), "none: at once");
+    presenter_frame_playing(&ctx, &mut v, &info, 9.2, play(turn));
+    turn_to(&ctx, &mut v, 2);
+    presenter_frame_playing(&ctx, &mut v, &info, 9.3, presenter::Playback { animates: false, prefs: turn });
+    assert!(!v.presenting_a_transition(), "animations off: at once");
+}
+
+/// A page's own transition wins over the chosen one, unless the document's are set aside; the
+/// steps of one slide (Beamer overlays share the frame's page label) change at once.
+#[test]
+fn a_pages_own_transition_and_a_slides_steps_come_first() {
+    use page_transitions::Effect;
+    use pdfcraft_render::TransitionStyle;
+    let ctx = egui::Context::default();
+    let fade = presenter::TransitionPrefs { effect: "fade", ..Default::default() };
+    let play = |prefs| presenter::Playback { animates: true, prefs };
+    let step = |v: &mut DocView, info: &DocInfo, prefs, to| {
+        presenter_frame_playing(&ctx, v, info, 0.0, play(prefs));
+        turn_to(&ctx, v, to);
+        presenter_frame_playing(&ctx, v, info, 0.1, play(prefs));
+        v.presenter.playing()
+    };
+    let wipe = vec![trans(1, Some(TransitionStyle::Wipe), 1.0, None)];
+    let (mut v, info) = presenting_view(3, wipe.clone(), &ctx);
+    assert_eq!(step(&mut v, &info, fade, 1), Some(Effect::Wipe { direction: 0 }), "the page's own");
+    let (mut v, info) = presenting_view(3, wipe, &ctx);
+    assert_eq!(step(&mut v, &info, presenter::TransitionPrefs { document: false, ..fade }, 1), Some(Effect::Fade), "set aside");
+    // Pages 1 and 2 are two steps of slide "2"; page 3 is slide "3".
+    let (mut v, mut info) = presenting_view(3, Vec::new(), &ctx);
+    for (page, label) in info.pages.iter_mut().zip(["1", "2", "2"]) {
+        page.label = label.into();
+    }
+    assert_eq!(step(&mut v, &info, fade, 1), Some(Effect::Fade), "a new slide");
+    let (mut v2, _) = presenting_view(3, Vec::new(), &ctx);
+    v2.current = 1;
+    give_raster(&ctx, &mut v2, 1);
+    assert_eq!(step(&mut v2, &info, fade, 2), None, "the next step of the same slide");
+    let (mut v3, _) = presenting_view(3, Vec::new(), &ctx);
+    v3.current = 1;
+    give_raster(&ctx, &mut v3, 1);
+    assert_eq!(step(&mut v3, &info, presenter::TransitionPrefs { steps_at_once: false, ..fade }, 2), Some(Effect::Fade), "asked for");
+}
+
+/// The presenting preferences keep what they can read and default the rest.
+#[test]
+fn presenting_preferences_read_back_what_was_saved() {
+    let prefs = presenter::TransitionPrefs { effect: "cube", speed: page_transitions::Speed::Slow, document: false, steps_at_once: false };
+    assert_eq!(presenter::TransitionPrefs::from_json(&prefs.to_json()), prefs);
+    let odd = serde_json::json!({ "effect": "swirl", "speed": 3, "document": "yes" });
+    assert_eq!(presenter::TransitionPrefs::from_json(&odd), presenter::TransitionPrefs::default());
 }
 
 /// A style the spec doesn't name is read as its default R, Replace (ISO 32000-2 Table 164: "The
